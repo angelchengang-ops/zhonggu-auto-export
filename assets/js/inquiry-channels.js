@@ -71,16 +71,35 @@
     if(!link||link.matches(chatSelector))return;
     const form=document.querySelector('form.inquiry-form');if(!form)return;
     event.preventDefault();event.stopImmediatePropagation();
-    if(form.dataset.draftStarted!=='true'&&!form.dataset.quotePrefilled){
-      const model=form.elements.namedItem('model');
-      const value=link.dataset.title||link.dataset.vehicle||link.dataset.model;
-      if(model&&value){model.value=value;model.dispatchEvent(new Event('change'));}
-      if(link.dataset.vehicleId){
-        for(const [name,value] of Object.entries({vehicle_id:link.dataset.vehicleId,vehicle_name:value,model_year:link.dataset.year,sale_price:link.dataset.price,inventory_type:link.dataset.inventoryType})){
-          if(value){let input=form.elements.namedItem(name);if(!input){input=document.createElement('input');input.type='hidden';input.name=name;form.append(input);}input.value=value;}
+    const vehicleId = link.dataset.vehicleId;
+    const isVehicleCard = vehicleId && link.matches('.vehicle-fob-btn.js-inquiry-cta');
+    if (isVehicleCard || (form.dataset.draftStarted !== 'true' && !form.dataset.quotePrefilled)) {
+      const model = form.elements.namedItem('model');
+      const vehicleName = link.dataset.title || link.dataset.vehicle || link.dataset.model;
+      if (model && vehicleName) {
+        model.value = vehicleName;
+        model.dispatchEvent(new Event('change'));
+      }
+      if (vehicleId) {
+        const vehicleFields = {
+          vehicle_id: vehicleId,
+          vehicle_name: vehicleName,
+          model_year: link.dataset.year,
+          sale_price: link.dataset.price,
+          inventory_type: link.dataset.inventoryType
+        };
+        for (const [name, value] of Object.entries(vehicleFields)) {
+          let input = form.elements.namedItem(name);
+          if (!input && value) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            form.append(input);
+          }
+          if (input) input.value = value || '';
         }
       }
-      form.dataset.quotePrefilled='true';
+      form.dataset.quotePrefilled = 'true';
     }
     document.querySelector('.main-nav')?.classList.remove('is-open');
     form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input:not([type="hidden"]):not([disabled]),select:not([disabled])')?.focus({preventScroll:true});

@@ -19,7 +19,6 @@ for(const file of files){
   html=html.replace('</main>',`<section id="contact" class="contact-section"><div class="container inquiry-panel">${form}</div></section></main>`);
   if(!html.includes('/assets/js/phone-input.js'))html=html.replace('</head>','<script defer src="/assets/js/phone-input.js"></script></head>');
   html=html.replace(/<body([^>]*)>/,'<body$1 data-lightweight-page>');
-  if(!/src="\/script\.js(?:[?"])/.test(html))html=html.replace('</body>','<script defer src="/script.js"></script></body>');
  }
  html=html.replace(/<a\b([^>]+)>([\s\S]*?)<\/a>/g,(all,attrs,content)=>{
   if(!/wa\.me|#contact-whatsapp|data-whatsapp-button/.test(attrs))return all;
@@ -31,7 +30,13 @@ for(const file of files){
   html=html.replace(/<\/h1>/,`</h1><div class="sales-actions"><a class="sales-actions__link sales-actions__quote" href="#quote-form" data-sales-quote>${quote}</a><a class="sales-actions__link sales-actions__chat" href="https://wa.me/8618661888866" target="_blank" rel="noopener noreferrer" data-whatsapp-direct data-whatsapp-button="true">${chat}</a></div>`);
  }
  html=html.replace(/<form([^>]*class="inquiry-form[^>]*)>/,(all,attrs)=>/\bid=/.test(attrs)?all:`<form id="quote-form"${attrs}>`);
- if(!/src="\/script\.js(?:[?"])/.test(html))html=html.replace('</body>','<script defer src="/script.js"></script></body>');
+ let hasSharedScript = false;
+ html = html.replace(/<script\b[^>]*\bsrc="(?:\/|(?:\.\.?\/)*)script\.js(?:\?[^"]*)?"[^>]*><\/script>/g, tag => {
+  if (hasSharedScript) return '';
+  hasSharedScript = true;
+  return tag;
+ });
+ if (!hasSharedScript) html = html.replace('</body>', '<script defer src="/script.js"></script></body>');
  if(!html.includes('/assets/css/sales-actions.css'))html=html.replace('</head>','<link rel="stylesheet" href="/assets/css/sales-actions.css"></head>');
  if(!html.includes('/assets/js/inquiry-channels.js'))html=html.replace('</body>','<script defer src="/assets/js/inquiry-channels.js"></script></body>');
  html=html.replace(/<script defer src="\/assets\/js\/inquiry-channels\.js[^"]*"><\/script>/g,'').replace('</body>','<script defer src="/assets/js/inquiry-channels.js"></script></body>');
