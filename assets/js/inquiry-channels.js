@@ -8,7 +8,17 @@
     es: ['Solicitar cotización','Chatear por WhatsApp','Responder por','Correo electrónico','WhatsApp','Cantidad','Cotización','Introduzca un correo válido'],
     zh: ['获取报价','WhatsApp 聊天','回复方式','邮箱','WhatsApp','数量','报价方式','请输入有效邮箱地址']
   };
-  const copy = () => words[document.documentElement.lang.split('-')[0]] || words.en;
+  const submitInquiryLabels = {
+    en: 'Submit Inquiry',
+    fr: 'Envoyer la demande',
+    ar: 'إرسال الاستفسار',
+    fa: 'ارسال درخواست',
+    ru: 'Отправить запрос',
+    es: 'Enviar solicitud',
+    zh: '提交询盘'
+  };
+  const language = () => document.documentElement.lang.split('-')[0];
+  const copy = () => words[language()] || words.en;
   const isolated = new URLSearchParams(location.search).has('daily_test_id');
   const quoteSelector = '[data-sales-quote], .js-inquiry-cta, .quote-link, [data-fob-cta], a[href="#contact"], a[href="#quote"]';
   const chatSelector = 'a[href*="wa.me/"],a[href="#contact-whatsapp"],[data-whatsapp-button="true"],.floating-whatsapp-btn,.whatsapp-btn';
@@ -119,7 +129,12 @@
   },true);
   function localize(){
     const w=copy();document.querySelectorAll('form.inquiry-form').forEach(f=>{
-      const submit=f.querySelector('button[type="submit"]');if(submit&&!submit.disabled)submit.textContent=w[0];
+      const submit = f.querySelector('button[type="submit"]');
+      if (submit && !submit.disabled) {
+        submit.textContent = submit.hasAttribute('data-inquiry-submit')
+          ? submitInquiryLabels[language()] || submitInquiryLabels.en
+          : w[0];
+      }
       for(const [name,title] of [['replyChannel',w[2]],['email',w[3]],['quantity',w[5]],['fobOrCif',w[6]]]){const span=f.querySelector(`[name="${name}"]`)?.closest('label')?.querySelector('span');if(span&&span.textContent!==title)span.textContent=title;}
       const options=f.querySelector('[name="replyChannel"]')?.options;if(options){options[0].textContent=w[3];options[1].textContent=w[4];}
       const lang=document.documentElement.lang.split('-')[0];
