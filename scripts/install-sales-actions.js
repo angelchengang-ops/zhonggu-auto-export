@@ -49,7 +49,13 @@ for (const file of new Set(paths)) {
     const panel = template.match(/<form\b[^>]*class="inquiry-form[^"]*"[\s\S]*?<\/form>/)?.[0];
     const contactUrl = 'https://zhongguauto.com/' + file.replace(/index\.html$/, '');
     if (!panel || !html.includes('id="quote"')) throw Error(`Missing localized quote template: ${file}`);
+    const copy = lang === 'fr'
+      ? { port: 'Port de destination (facultatif)', budget: 'Budget (facultatif)', currency: 'USD ou RMB', phone: 'Numéro local ou international avec +' }
+      : { port: 'ميناء الوصول (اختياري)', budget: 'الميزانية (اختياري)', currency: 'دولار أمريكي أو يوان صيني', phone: 'رقم محلي أو دولي يبدأ بـ +' };
+    const optionalFields = `<label>${copy.port}<input name="destinationPort" autocomplete="off"></label><label>${copy.budget}<input name="budget" inputmode="decimal" placeholder="${copy.currency}"></label>`;
     const form = panel
+      .replace(/(<form\b[^>]*?)>/, `$1 data-phone-placeholder="${copy.phone}">`)
+      .replace(/<label[^>]*><span>[^<]*<\/span><textarea name="message"/, match => optionalFields + match)
       .replace(/(name="model" value=")[^"]*/, '$1' + model)
       .replace(/(name="source_url" value=")[^"]*/, '$1' + contactUrl)
       .replace(/(name="source_page" value=")[^"]*/, '$1' + model);
