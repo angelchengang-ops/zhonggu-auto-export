@@ -20,7 +20,7 @@
   const language = () => document.documentElement.lang.split('-')[0];
   const copy = () => words[language()] || words.en;
   const isolated = new URLSearchParams(location.search).has('daily_test_id');
-  const quoteSelector = '[data-sales-quote], .js-inquiry-cta, .quote-link, [data-fob-cta], a[href="#contact"], a[href="#quote"]';
+  const quoteSelector = '[data-coolray-quote], [data-sales-quote], .js-inquiry-cta, .quote-link, [data-fob-cta], a[href="#contact"], a[href="#quote"]';
   const chatSelector = 'a[href*="wa.me/"],a[href="#contact-whatsapp"],[data-whatsapp-button="true"],.floating-whatsapp-btn,.whatsapp-btn';
   function field(form, name, title, type = 'text') {
     let input = form.elements.namedItem(name);
@@ -46,6 +46,17 @@
         for(const value of ['FOB','CIF']) quote.add(new Option(value,value));
         quote.value = /cif/i.test(location.pathname) ? 'CIF':'FOB';label.append(span,quote);(form.querySelector('.inquiry-fields') || form).append(label);
       }
+    }
+    if (form.hasAttribute('data-coolray-inquiry')) {
+      const { quantity, model, fobOrCif, message } = form.elements;
+      model.closest('label').after(quantity.closest('label'));
+      quantity.closest('label').after(fobOrCif.closest('label'));
+      fobOrCif.addEventListener('change', () => {
+        if (!message.value || [form.dataset.fobMessage, form.dataset.cifMessage].includes(message.value)) {
+          message.value = fobOrCif.value === 'CIF' ? form.dataset.cifMessage : form.dataset.fobMessage;
+        }
+      });
+      model.addEventListener('input', () => { if (form.elements.vehicle_id) form.elements.vehicle_id.value = ''; });
     }
     const label=document.createElement('label'), span=document.createElement('span'), select=document.createElement('select');
     span.textContent=w[2];select.name='replyChannel';select.required=true;
@@ -74,7 +85,7 @@
       link.dataset.chatUrl=base;link.href=isolated?'#quote-form':base;
       link.target='_blank';link.rel='noopener noreferrer';link.textContent=copy()[1];link.setAttribute('aria-label',copy()[1]);
     });
-    root.querySelectorAll?.(quoteSelector).forEach(link=>{if(!link.matches(chatSelector)&&!link.closest('form'))if(link.textContent!==copy()[0])link.textContent=copy()[0];});
+    root.querySelectorAll?.(quoteSelector).forEach(link=>{if(!link.matches(chatSelector)&&!link.hasAttribute('data-coolray-quote')&&!link.closest('form'))if(link.textContent!==copy()[0])link.textContent=copy()[0];});
   }
   document.addEventListener('click',event=>{
     const link=event.target.closest(quoteSelector);
@@ -83,7 +94,19 @@
     event.preventDefault();event.stopImmediatePropagation();
     const vehicleId = link.dataset.vehicleId;
     const isVehicleCard = vehicleId && link.matches('.vehicle-fob-btn.js-inquiry-cta');
-    if (isVehicleCard || (form.dataset.draftStarted !== 'true' && !form.dataset.quotePrefilled)) {
+    if (link.hasAttribute('data-coolray-quote') && form.hasAttribute('data-coolray-inquiry')) {
+      const fields = form.elements;
+      if (link.dataset.model) {
+        fields.model.value = link.dataset.model;
+        fields.model.dispatchEvent(new Event('change', { bubbles: true }));
+        fields.vehicle_id.value = vehicleId || '';
+      }
+      if (link.dataset.term) {
+        fields.fobOrCif.value = link.dataset.term;
+        fields.fobOrCif.dispatchEvent(new Event('change', { bubbles: true }));
+        if (link.dataset.port && !fields.destinationPort.value.trim()) fields.destinationPort.value = link.dataset.port;
+      }
+    } else if (isVehicleCard || (form.dataset.draftStarted !== 'true' && !form.dataset.quotePrefilled)) {
       const model = form.elements.namedItem('model');
       const vehicleName = link.dataset.title || link.dataset.vehicle || link.dataset.model;
       if (model && vehicleName) {

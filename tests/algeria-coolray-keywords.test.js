@@ -35,3 +35,23 @@ test('localized Coolray keyword pages have visible inbound links',()=>{
   for(const l of ['fr','ar'])assert.ok(h.includes(`<a href="/${l}${base}"`));
  }
 });
+
+test('each Algeria Coolray landing keeps the selected trim and quote on its own form', () => {
+  for (const lang of ['en', 'fr', 'ar']) {
+    const file = (lang === 'en' ? '' : lang + '/') + base.slice(1) + 'index.html';
+    const html = read(file);
+    assert.equal((html.match(/<form\b/g) || []).length, 1, file);
+    assert.match(html, /<form[^>]*data-coolray-inquiry[^>]*data-default-phone-country="DZ"/);
+    assert.ok(html.indexOf('id="prices"') < html.indexOf('<form'), file);
+    assert.match(html, /href="#quote-form" data-coolray-quote data-term="CIF" data-port="[^"]+"/);
+    assert.match(html, /href="#quote-form" data-coolray-quote data-term="FOB"/);
+    for (const car of cars) {
+      assert.ok(html.includes('data-vehicle-id="' + car.id + '"'), car.id);
+    }
+    for (const placement of ['desktop_float', 'mobile']) {
+      assert.equal(html.split('data-source="direct_whatsapp_' + placement + '"').length - 1, 1, file);
+    }
+    assert.ok(html.includes('data-inquiry-submit'), file);
+    assert.doesNotMatch(html, /keyword-stuffed promises|Add <strong>\?source=google/);
+  }
+});

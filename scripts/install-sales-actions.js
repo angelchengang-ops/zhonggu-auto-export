@@ -40,7 +40,8 @@ for (const file of new Set(paths)) {
   const [quoteLabel, chatLabel] = labels[lang] || labels.en;
   const vehicle = html.match(/<body[^>]+data-vehicle-name="([^"]+)"/)?.[1];
   const market = file.includes('algeria') ? 'Algeria' : '';
-  const model = vehicle ? decode(vehicle) : ['index.html', 'contact.html', 'vehicle.html'].includes(file)
+  const coolrayLanding = /^(?:(?:fr|ar)\/)?landing\/geely-binyue-export-algeria\/index\.html$/.test(file);
+  const model = coolrayLanding ? (lang === 'ar' ? 'جيلي كولراي (بينيو)' : 'Geely Coolray (Binyue)') : vehicle ? decode(vehicle) : ['index.html', 'contact.html', 'vehicle.html'].includes(file)
     ? 'Zhonggu Auto Export vehicles' : 'Geely Coolray / Binyue';
   const sold = /<body[^>]+\bvehicle-sold-page\b/.test(html);
   const localizedLanding = (lang === 'fr' || lang === 'ar') && file.includes('geely-binyue-export-algeria');
@@ -53,7 +54,10 @@ for (const file of new Set(paths)) {
       ? { port: 'Port de destination (facultatif)', budget: 'Budget (facultatif)', currency: 'USD ou RMB', phone: 'Numéro local ou international avec +' }
       : { port: 'ميناء الوصول (اختياري)', budget: 'الميزانية (اختياري)', currency: 'دولار أمريكي أو يوان صيني', phone: 'رقم محلي أو دولي يبدأ بـ +' };
     const optionalFields = `<label>${copy.port}<input name="destinationPort" autocomplete="off"></label><label>${copy.budget}<input name="budget" inputmode="decimal" placeholder="${copy.currency}"></label>`;
+    const countryField = lang === 'fr' ? ['Votre pays', 'Algérie'] : ['بلدك', 'الجزائر'];
     const form = panel
+      .replace('<input type="hidden" name="country" value="Algeria">', '')
+      .replace(/(<label><span>[^<]+<\/span><input name="name" required><\/label>)/, `$1<label><span>${countryField[0]}</span><input name="country" value="${countryField[1]}" required></label>`)
       .replace(/(<form\b[^>]*?)>/, `$1 data-phone-placeholder="${copy.phone}">`)
       .replace(/<label[^>]*><span>[^<]*<\/span><textarea name="message"/, match => optionalFields + match)
       .replace(/(name="model" value=")[^"]*/, '$1' + model)
@@ -64,6 +68,18 @@ for (const file of new Set(paths)) {
     html = html.replace(/<a class="quote-link" href="\/(?:fr|ar)\/export-cars-from-china-to-algeria\.html#contact">[^<]*<\/a>/, '');
     html = html.replace(/(<body[^>]+)>/, '$1 data-lightweight-page>');
     html = html.replace('</body>', '<script defer src="/script.js"></script></body>');
+  }
+  if (coolrayLanding) {
+    const messages = {
+      en: ['Please confirm availability and the FOB China price.', 'Please quote CIF for my destination port, including freight and insurance.'],
+      fr: ['Merci de confirmer la disponibilité et le prix FOB Chine.', 'Merci de chiffrer le prix CIF pour mon port, fret et assurance compris.'],
+      ar: ['يرجى تأكيد التوفر وسعر FOB من الصين.', 'يرجى إرسال سعر CIF لميناء الوصول شاملاً الشحن والتأمين.']
+    }[lang];
+    const statusLabels = lang === 'fr' ? ' data-submitting-label="Envoi en cours…" data-error-label="Échec de l’envoi. Réessayez ou contactez notre équipe."' : '';
+    html = html.replace('<input type="hidden" name="market_country" value="Algeria">', '<input type="hidden" name="market_country" value="Algeria"><input type="hidden" name="market" value="Algeria">')
+      .replace(/<form\b/, `<form data-coolray-inquiry data-default-phone-country="DZ" data-fob-message="${escape(messages[0])}" data-cif-message="${escape(messages[1])}"${statusLabels}`)
+      .replace(/(<textarea name="message"[^>]*>)[\s\S]*?<\/textarea>/, `$1${escape(messages[0])}</textarea>`)
+      .replace(/(<button[^>]*?) type="submit"/, '$1 data-inquiry-submit type="submit"');
   }
   if (!html.includes('id="contact"') || !/<h1\b[^>]*>/.test(html)) throw Error(`Missing quote section or heading: ${file}`);
   const actions = placement => `<div class="sales-actions${placement === 'mobile' ? ' sales-actions--mobile' : ''}"><a class="sales-actions__link sales-actions__quote" href="#quote-form" data-sales-quote${sold ? ' data-sold' : ''}>${sold ? 'Ask about similar cars' : quoteLabel}</a>${chat(model, chatLabel, placement, market)}</div>`;
@@ -82,7 +98,7 @@ for (const file of new Set(paths)) {
     .replace(/(<body[^>]+class=")([^"]+)/, '$1$2 sales-actions-page')
     .replace(/<\/h1>/, '</h1>' + actions('hero'))
     .replace('</head>', `<link rel="stylesheet" href="${css}"></head>`)
-    .replace('</body>', `${actions('mobile')}<script defer src="${js}"></script></body>`);
+    .replace('</body>', `${coolrayLanding ? '<div class="coolray-desktop-chat">' + chat(model, chatLabel, 'desktop_float', market) + '</div>' : ''}${actions('mobile')}<script defer src="${js}"></script></body>`);
   write(file, html);
 }
 console.log(`Installed sales actions on ${new Set(paths).size} pages.`);
