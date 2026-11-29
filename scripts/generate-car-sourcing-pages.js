@@ -56,6 +56,7 @@ for (const [lang, translations] of Object.entries(copy)) {
   <script defer src="/script.js"></script>
   <script defer src="/assets/js/car-sourcing-v1.js"></script>
   <script defer src="/assets/js/sales-actions.js"></script>
+  <script defer src="/lead-gen.js"></script>
 </head>
 <body class="seo-page localized-market-page" data-lightweight-page>
   <header class="site-header scrolled">
