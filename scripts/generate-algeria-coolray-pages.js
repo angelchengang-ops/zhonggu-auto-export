@@ -93,7 +93,10 @@ for(const [lang,c] of Object.entries(cfg)){
 for(const file of ['landing/geely-binyue-export-algeria/index.html','landing/geely-coolray-exporter-china/index.html','fr/export-cars-from-china-to-algeria.html','ar/export-cars-from-china-to-algeria.html']){
  const lang=file.startsWith('fr/')?'fr':file.startsWith('ar/')?'ar':'en';
  const heading=cfg[lang]?.related||'Geely Coolray prices for Algeria: French and Arabic';
- const block=`<section class="seo-section" id="algeria-coolray-languages"><div class="container"><h2>${esc(heading)}</h2><p><a href="/fr${base}" lang="fr">Geely Coolray prix Algérie : automatique et Full Option</a></p><p><a href="/ar${base}" lang="ar" dir="rtl">سعر جيلي كولراي في الجزائر: أوتوماتيك وفل أوبشن</a></p></div></section>`;
+ const links = file === 'landing/geely-binyue-export-algeria/index.html'
+   ? `<p><a href="/fr${base}" hreflang="fr">Coolray pricing guide in French</a></p><p><a href="/ar${base}" hreflang="ar">Coolray pricing guide in Arabic</a></p>`
+   : `<p><a href="/fr${base}" lang="fr">Geely Coolray prix Algérie : automatique et Full Option</a></p><p><a href="/ar${base}" lang="ar" dir="rtl">سعر جيلي كولراي في الجزائر: أوتوماتيك وفل أوبشن</a></p>`;
+ const block=`<section class="seo-section" id="algeria-coolray-languages"><div class="container"><h2>${esc(heading)}</h2>${links}</div></section>`;
  let s=read(file);s=s.replace(/<section class="seo-section" id="algeria-coolray-languages">[\s\S]*?<\/section>/g,'');s=s.replace('</main>',block+'</main>');write(file,s);
 }
 console.log('Generated French/Arabic Algeria Coolray keyword pages from confirmed catalogue prices.');
