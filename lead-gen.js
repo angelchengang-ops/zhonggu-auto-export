@@ -108,7 +108,7 @@ const saveLeadFallback = (lead) => {
 };
 
 const ensureWhatsappButton = () => {
-  if (document.body.classList.contains('vehicle-detail-page') || document.body.classList.contains('used-cars-page')) return;
+  if (document.body.classList.contains('vehicle-detail-page')) return;
   if (document.querySelector('.floating-whatsapp-btn')) return;
   const button = document.createElement('a');
   button.className = 'floating-whatsapp-btn';
