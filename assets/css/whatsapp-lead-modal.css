@@ -41,3 +41,29 @@
 .zg-wa-success .zg-wa-actions { justify-content: center; }
 .zg-wa-hp { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
 @media (max-width: 640px) { .zg-wa-overlay { align-items: flex-end; padding: 10px; } .zg-wa-dialog { max-height: 94vh; border-radius: 10px 10px 0 0; } .zg-wa-grid, .zg-wa-phone-row { grid-template-columns: 1fr; } .zg-wa-span { grid-column: auto; } .zg-wa-actions { justify-content: stretch; } .zg-wa-submit, .zg-wa-secondary { width: 100%; } }
+
+.zg-whatsapp-bubble {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 60;
+  min-height: 48px;
+  padding: 0 17px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  background: #075d44;
+  box-shadow: 0 4px 16px #07483155;
+  font: 700 .9rem/1.2 Arial, sans-serif;
+  cursor: pointer;
+}
+.zg-whatsapp-bubble:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+.zg-wa-dialog { box-sizing: border-box; }
+.zg-wa-field, .zg-wa-grid, .zg-wa-code-shortcuts { min-width: 0; }
+.zg-wa-phone-row input { direction: ltr; }
+
+@media (max-width: 700px) {
+  body:has(.sales-actions--mobile) .zg-whatsapp-bubble {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}

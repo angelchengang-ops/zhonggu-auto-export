@@ -124,49 +124,71 @@
 
   <script defer src="script.js?v=1955e643fb61"></script>
   <script defer src="lead-gen.js?v=20260629-africa-markets"></script>
+  <!-- legacy-vehicle-routes -->
   <script>
-    (async () => {
-      const params = new URLSearchParams(location.search);
-      const slug = params.get('slug') || '';
-      const service = await new CarService(new DataEngine()).init();
-      const cars = service.getFeaturedUsedCars();
-      const car = service.getCarById(slug) || cars[0];
-      const title = car ? `${car.model} ${car.year} Used Car Export from China | Zhonggu Auto Export` : 'Vehicle Detail | Zhonggu Auto Export';
-      const description = car ? `${car.model} ${car.year} used vehicle in China. Engine ${car.engine || 'Contact for details'}. Mileage ${car.mileage || 'Contact for details'}. FOB inquiry support for China vehicle export.` : 'Used car export detail page from Zhonggu Auto Export.';
-      document.title = title;
-      const desc = document.querySelector('meta[name="description"]');
-      if (desc) desc.setAttribute('content', description);
-      const ogTitle = document.querySelector('meta[property="og:title"]');
-      if (ogTitle) ogTitle.setAttribute('content', title);
-      const ogDesc = document.querySelector('meta[property="og:description"]');
-      if (ogDesc) ogDesc.setAttribute('content', description);
-      const ogUrl = document.querySelector('meta[property="og:url"]');
-      if (ogUrl) ogUrl.setAttribute('content', `${location.origin}${location.pathname}?slug=${encodeURIComponent(slug)}`);
+    document.addEventListener("DOMContentLoaded", async () => {
+      try {
+        const params = new URLSearchParams(location.search);
+        const slug = params.get('slug') || '';
+        const routes = JSON.parse(document.getElementById('legacy-vehicle-routes')?.textContent || '{}');
+        if (Object.hasOwn(routes, slug)) {
+          params.delete('slug');
+          const target = new URL(routes[slug], location.origin);
+          target.search = params.toString();
+          target.hash = location.hash;
+          location.replace(target);
+          return;
+        }
+        const service = await new CarService(new DataEngine()).init();
+        const cars = service.getFeaturedUsedCars();
+        const car = slug ? service.getCarById(slug) : cars[0];
+        const title = car ? `${car.model} ${car.year} Used Car Export from China | Zhonggu Auto Export` : 'Vehicle Detail | Zhonggu Auto Export';
+        const description = car ? `${car.model} ${car.year} used vehicle in China. Engine ${car.engine || 'Contact for details'}. Mileage ${car.mileage || 'Contact for details'}. FOB inquiry support for China vehicle export.` : 'Used car export detail page from Zhonggu Auto Export.';
+        document.title = title;
+        const desc = document.querySelector('meta[name="description"]');
+        if (desc) desc.setAttribute('content', description);
+        const ogTitle = document.querySelector('meta[property="og:title"]');
+        if (ogTitle) ogTitle.setAttribute('content', title);
+        const ogDesc = document.querySelector('meta[property="og:description"]');
+        if (ogDesc) ogDesc.setAttribute('content', description);
+        const ogUrl = document.querySelector('meta[property="og:url"]');
+        if (ogUrl) ogUrl.setAttribute('content', `${location.origin}${location.pathname}?slug=${encodeURIComponent(slug)}`);
 
-      if (car) {
-        document.getElementById('detail-eyebrow').textContent = car.brand || 'Vehicle';
-        document.getElementById('detail-title').textContent = `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim();
-        document.getElementById('detail-copy').textContent = car.descriptionEn || `${car.model} ${car.year} used vehicle in China.`;
-        document.getElementById('detail-image').src = car.mainImage ? `${car.mainImage}?v=${Date.now()}` : 'images/hero/hero-car.jpg';
-        document.getElementById('detail-image').alt = `${car.brand || ''} ${car.model || ''}`.trim();
-        document.getElementById('detail-cta').dataset.title = `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim();
-        document.getElementById('detail-cta').setAttribute('data-title', `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim());
-        document.getElementById('detail-specs').innerHTML = [
-          ['Year', car.year || 'Contact for details'],
-          ['Trim', car.trimEn || car.trim || 'Contact for details'],
-          ['Mileage', car.mileage || 'Contact for details'],
-          ['Color', car.color || 'Contact for details'],
-          ['Engine', car.engine || 'Contact for details'],
-          ['Transmission', car.transmission || 'Contact for details']
-        ].map(([label, value]) => `<div><small>${label}</small><strong>${value}</strong></div>`).join('');
-        document.getElementById('detail-highlights').innerHTML = [
-          ['Inspection support', 'We keep the export-side details clear so the buyer can compare the car with confidence.'],
-          ['FOB quotation', 'Request the latest FOB price and confirm the shipping route before making a decision.'],
-          ['Shipping coordination', 'We help coordinate the export steps that move the order toward loading and delivery.']
-        ].map(([title, text]) => `<article class="seo-card"><h3>${title}</h3><p>${text}</p></article>`).join('');
-        document.getElementById('detail-related').innerHTML = (car.id !== 'used-toyota-corolla-2022-001' ? '<a href="vehicle.html?slug=used-toyota-corolla-2022-001">Toyota Corolla 2022</a>' : '') + '<a href="used-cars.html">Back to Used Cars</a>' + '<a href="china-used-car-exporter.html">China Used Car Exporter</a>';
-      }
-    })().catch(console.error);
+        if (slug && !car) {
+          document.getElementById('detail-title').textContent = 'Vehicle listing unavailable';
+          const copy = document.getElementById('detail-copy');
+          copy.append('See the current ');
+          const stock = document.createElement('a');
+          stock.href = '/used-cars.html';
+          stock.textContent = 'vehicle inventory';
+          copy.append(stock, ' or request a quote for a specific vehicle.');
+        }
+        if (car) {
+          document.body.dataset.vehicleName = [car.brand, car.model, car.year].filter(Boolean).join(' ');
+          document.getElementById('detail-eyebrow').textContent = car.brand || 'Vehicle';
+          document.getElementById('detail-title').textContent = `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim();
+          document.getElementById('detail-copy').textContent = car.descriptionEn || `${car.model} ${car.year} used vehicle in China.`;
+          document.getElementById('detail-image').src = car.mainImage ? `${car.mainImage}?v=${Date.now()}` : 'images/hero/hero-car.jpg';
+          document.getElementById('detail-image').alt = `${car.brand || ''} ${car.model || ''}`.trim();
+          document.getElementById('detail-cta').dataset.title = `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim();
+          document.getElementById('detail-cta').setAttribute('data-title', `${car.brand || ''} ${car.model || ''} ${car.year || ''}`.trim());
+          document.getElementById('detail-specs').innerHTML = [
+            ['Year', car.year || 'Contact for details'],
+            ['Trim', car.trimEn || car.trim || 'Contact for details'],
+            ['Mileage', car.mileage || 'Contact for details'],
+            ['Color', car.color || 'Contact for details'],
+            ['Engine', car.engine || 'Contact for details'],
+            ['Transmission', car.transmission || 'Contact for details']
+          ].map(([label, value]) => `<div><small>${label}</small><strong>${value}</strong></div>`).join('');
+          document.getElementById('detail-highlights').innerHTML = [
+            ['Inspection support', 'We keep the export-side details clear so the buyer can compare the car with confidence.'],
+            ['FOB quotation', 'Request the latest FOB price and confirm the shipping route before making a decision.'],
+            ['Shipping coordination', 'We help coordinate the export steps that move the order toward loading and delivery.']
+          ].map(([title, text]) => `<article class="seo-card"><h3>${title}</h3><p>${text}</p></article>`).join('');
+          document.getElementById('detail-related').innerHTML = (car.id !== 'used-toyota-corolla-2022-001' ? '<a href="vehicle.html?slug=used-toyota-corolla-2022-001">Toyota Corolla 2022</a>' : '') + '<a href="used-cars.html">Back to Used Cars</a>' + '<a href="china-used-car-exporter.html">China Used Car Exporter</a>';
+        }
+      } catch (error) { console.error(error); }
+    }, { once: true });
   </script>
 <script defer src="/assets/js/whatsapp-lead-modal.js?v=52fc7fdd3e52"></script></body>
 </html>

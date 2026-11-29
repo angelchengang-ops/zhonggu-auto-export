@@ -2,6 +2,10 @@
 /hong-kong.html /hong-kong 301!
 /hong-kong /hong-kong.html 200!
 
+# Spanish legacy language entry
+/es/ /es/export-cars-from-china-to-bolivia.html 301!
+/es /es/export-cars-from-china-to-bolivia.html 301!
+
 # Car sourcing canonical routes
 /car-sourcing.html /car-sourcing 301!
 /car-sourcing /car-sourcing.html 200!
