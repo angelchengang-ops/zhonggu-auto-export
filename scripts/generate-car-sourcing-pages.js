@@ -80,6 +80,7 @@ for (const [lang, translations] of Object.entries(copy)) {
         <a class="sales-actions__link sales-actions__chat" href="${escape(chatUrl)}" target="_blank" rel="noopener noreferrer" data-whatsapp-button="true" data-whatsapp-direct data-vehicle="${t.name}" data-source="direct_whatsapp_hero">${chatLabels[lang]}</a>
       </div>
       <nav aria-label="${t.language}">${languageLinks}</nav>
+      ${lang === 'en' || lang === 'es' ? `<p><a href="${lang === 'es' ? '/es' : ''}/export-cars-from-china-to-bolivia.html">${lang === 'es' ? 'Importar autos de China a Bolivia' : 'Import cars from China to Bolivia'}</a></p>` : ''}
     </div></section>
     <section class="seo-section sourcing-browse"><div class="container">
       <h2>${t.browse}</h2>
