@@ -109,7 +109,7 @@ const saveLeadFallback = (lead) => {
 
 const ensureWhatsappButton = () => {
   if (document.body.classList.contains('vehicle-detail-page')) return;
-  if (document.querySelector('.floating-whatsapp-btn')) return;
+  if (document.querySelector('.floating-whatsapp-btn, [data-whatsapp-inquiry-bubble]')) return;
   const button = document.createElement('a');
   button.className = 'floating-whatsapp-btn';
   const vehicleData = document.body.classList.contains('vehicle-detail-page') && window.ZhongguVehicleInquiry ? {

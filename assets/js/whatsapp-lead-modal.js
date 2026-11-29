@@ -1,8 +1,43 @@
 (() => {
   const API_LEAD = "/api/public/whatsapp-lead";
   const CLICK_API = "/api/whatsapp-clicks";
-  const SELECTOR = 'a[href*="wa.me"], a[href*="api.whatsapp.com"], [data-whatsapp-button="true"], [data-action="whatsapp"], .whatsapp-button, .whatsapp-btn';
+  const SELECTOR = 'a[href*="wa.me"], a[href*="api.whatsapp.com"], [data-whatsapp-button="true"], [data-action="whatsapp"], .whatsapp-button, .whatsapp-btn, [data-whatsapp-inquiry-bubble]';
   const STYLE_HREF = "/assets/css/whatsapp-lead-modal.css";
+  const translations = {
+    "Get FOB Price on WhatsApp": {"fr": "Demander un devis via WhatsApp", "ar": "اطلب عرض سعر عبر واتساب", "ru": "Запросить цену через WhatsApp", "es": "Solicitar cotización por WhatsApp", "fa": "درخواست قیمت از طریق واتساپ"},
+    "Please leave your WhatsApp number. Our sales manager will contact you shortly.": {"fr": "Laissez votre numéro WhatsApp. Notre équipe vous contactera.", "ar": "أدخل رقم واتساب وسيتواصل معك فريق المبيعات.", "ru": "Оставьте номер WhatsApp, и наша команда свяжется с вами.", "es": "Deje su número de WhatsApp y nuestro equipo se pondrá en contacto.", "fa": "شماره واتساپ خود را وارد کنید تا تیم فروش با شما تماس بگیرد."},
+    "Name": {"fr": "Nom", "ar": "الاسم", "ru": "Имя", "es": "Nombre", "fa": "نام"},
+    "Country / Region": {"fr": "Pays / Région", "ar": "البلد / المنطقة", "ru": "Страна / Регион", "es": "País / Región", "fa": "کشور / منطقه"},
+    "Country calling code": {"fr": "Indicatif téléphonique", "ar": "رمز الاتصال الدولي", "ru": "Телефонный код страны", "es": "Prefijo telefónico", "fa": "پیش‌شماره کشور"},
+    "Your WhatsApp number": {"fr": "Votre numéro WhatsApp", "ar": "رقم واتساب الخاص بك", "ru": "Ваш номер WhatsApp", "es": "Su número de WhatsApp", "fa": "شماره واتساپ شما"},
+    "Common country codes": {"fr": "Indicatifs courants", "ar": "رموز الاتصال الشائعة", "ru": "Популярные коды стран", "es": "Prefijos frecuentes", "fa": "پیش‌شماره‌های رایج"},
+    "The phone code may differ from your country or delivery market.": {"fr": "L’indicatif peut différer du pays de résidence ou de livraison.", "ar": "قد يختلف رمز الهاتف عن بلدك أو بلد التسليم.", "ru": "Код телефона может отличаться от страны проживания или доставки.", "es": "El prefijo puede ser distinto del país de residencia o de entrega.", "fa": "پیش‌شماره تلفن می‌تواند با کشور محل سکونت یا مقصد تحویل متفاوت باشد."},
+    "Vehicle / Requirement": {"fr": "Véhicule / Besoin", "ar": "المركبة / الطلب", "ru": "Автомобиль / Запрос", "es": "Vehículo / Solicitud", "fa": "خودرو / درخواست"},
+    "Message": {"fr": "Message", "ar": "الرسالة", "ru": "Сообщение", "es": "Mensaje", "fa": "پیام"},
+    "Please send FOB prices and shipping options.": {"fr": "Indiquez les prix FOB et les options de livraison.", "ar": "أرسلوا أسعار FOB وخيارات الشحن.", "ru": "Пришлите цены FOB и варианты доставки.", "es": "Envíen precios FOB y opciones de envío.", "fa": "لطفاً قیمت‌های FOB و گزینه‌های ارسال را بفرستید."},
+    "+ More details": {"fr": "+ Plus de détails", "ar": "+ تفاصيل إضافية", "ru": "+ Подробнее", "es": "+ Más detalles", "fa": "+ جزئیات بیشتر"},
+    "Less details": {"fr": "Moins de détails", "ar": "تفاصيل أقل", "ru": "Свернуть", "es": "Menos detalles", "fa": "جزئیات کمتر"},
+    "Quantity": {"fr": "Quantité", "ar": "الكمية", "ru": "Количество", "es": "Cantidad", "fa": "تعداد"},
+    "Destination Port": {"fr": "Port de destination", "ar": "ميناء الوصول", "ru": "Порт назначения", "es": "Puerto de destino", "fa": "بندر مقصد"},
+    "Not sure yet": {"fr": "À définir", "ar": "غير محدد بعد", "ru": "Пока не определено", "es": "Por definir", "fa": "هنوز مشخص نیست"},
+    "Close": {"fr": "Fermer", "ar": "إغلاق", "ru": "Закрыть", "es": "Cerrar", "fa": "بستن"},
+    "Submit Inquiry": {"fr": "Envoyer la demande", "ar": "إرسال الطلب", "ru": "Отправить запрос", "es": "Enviar solicitud", "fa": "ارسال درخواست"},
+    "Submitting...": {"fr": "Envoi en cours…", "ar": "جارٍ الإرسال…", "ru": "Отправка…", "es": "Enviando…", "fa": "در حال ارسال…"},
+    "Thank you. Your inquiry has been received.": {"fr": "Merci. Votre demande a été reçue.", "ar": "شكرًا، تم استلام طلبك.", "ru": "Спасибо. Ваш запрос получен.", "es": "Gracias. Recibimos su solicitud.", "fa": "سپاسگزاریم. درخواست شما دریافت شد."},
+    "Our sales manager will contact you on WhatsApp shortly.": {"fr": "Notre équipe vous contactera via WhatsApp.", "ar": "سيتواصل معك فريق المبيعات عبر واتساب.", "ru": "Наша команда свяжется с вами в WhatsApp.", "es": "Nuestro equipo se pondrá en contacto por WhatsApp.", "fa": "تیم فروش از طریق واتساپ با شما تماس می‌گیرد."},
+    "Your request has been saved in our CRM.": {"fr": "Votre demande a été enregistrée.", "ar": "تم حفظ طلبك.", "ru": "Ваш запрос сохранён.", "es": "Su solicitud quedó registrada.", "fa": "درخواست شما ثبت شد."},
+    "Thank you. Your inquiry has already been received.": {"fr": "Votre demande a déjà été reçue.", "ar": "سبق أن استلمنا طلبك.", "ru": "Ваш запрос уже получен.", "es": "Ya recibimos su solicitud.", "fa": "درخواست شما قبلاً دریافت شده است."},
+    "Please enter your name.": {"fr": "Saisissez votre nom.", "ar": "أدخل اسمك.", "ru": "Введите имя.", "es": "Ingrese su nombre.", "fa": "نام خود را وارد کنید."},
+    "Please enter your country.": {"fr": "Indiquez votre pays.", "ar": "أدخل بلدك.", "ru": "Укажите страну.", "es": "Ingrese su país.", "fa": "کشور خود را وارد کنید."},
+    "Please select country code and enter your WhatsApp number.": {"fr": "Indiquez votre numéro WhatsApp et son indicatif.", "ar": "أدخل رقم واتساب مع رمز الاتصال الدولي.", "ru": "Введите номер WhatsApp с кодом страны.", "es": "Ingrese su número de WhatsApp con el prefijo.", "fa": "شماره واتساپ را بدون اشکال و با پیش‌شماره وارد کنید."},
+    "Please enter a valid WhatsApp number with country code.": {"fr": "Saisissez un numéro WhatsApp valide avec son indicatif.", "ar": "أدخل رقم واتساب صالحًا مع رمز الاتصال الدولي.", "ru": "Введите действительный номер WhatsApp с кодом страны.", "es": "Ingrese un número de WhatsApp válido con el prefijo.", "fa": "شماره معتبر واتساپ را با پیش‌شماره وارد کنید."},
+    "Please enter the vehicle model.": {"fr": "Indiquez le modèle du véhicule.", "ar": "أدخل طراز المركبة.", "ru": "Укажите модель автомобиля.", "es": "Ingrese el modelo del vehículo.", "fa": "مدل خودرو را وارد کنید."},
+    "Submission failed. Please check your information and try again.": {"fr": "Échec de l’envoi. Vérifiez les informations et réessayez.", "ar": "تعذّر الإرسال. تحقّق من البيانات وحاول مجددًا.", "ru": "Не удалось отправить запрос. Проверьте данные и повторите попытку.", "es": "No se pudo enviar la solicitud. Revise los datos y vuelva a intentarlo.", "fa": "ارسال انجام نشد. اطلاعات را بررسی و دوباره تلاش کنید."},
+    "General Vehicle Inquiry": {"fr": "Demande générale de véhicule", "ar": "استفسار عام عن المركبات", "ru": "Общий запрос об автомобиле", "es": "Consulta general sobre vehículos", "fa": "استعلام عمومی خودرو"},
+    "I am interested in {vehicle}. Please send me the FOB price, available stock and shipping options.": {"fr": "Je souhaite un devis pour {vehicle}. Indiquez le prix FOB, la disponibilité et les options de livraison.", "ar": "أرغب في عرض سعر لـ {vehicle}. أرسلوا سعر FOB والتوفر وخيارات الشحن.", "ru": "Меня интересует {vehicle}. Укажите цену FOB, наличие и варианты доставки.", "es": "Me interesa {vehicle}. Envíen el precio FOB, la disponibilidad y las opciones de envío.", "fa": "به {vehicle} علاقه دارم. لطفاً قیمت FOB، موجودی و گزینه‌های ارسال را بفرستید."},
+  };
+  const language = () => (document.documentElement.lang || "en").toLowerCase().split("-")[0];
+  const copy = (text) => translations[text]?.[language()] || text;
   const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
   const FALLBACK_VEHICLE = "Vehicles from Zhonggu Auto Export";
   const FALLBACK_VEHICLE_DISPLAY = "General Vehicle Inquiry";
@@ -122,7 +157,7 @@
   };
 
   const ensureStyle = () => {
-    if (document.querySelector(`link[href="${STYLE_HREF}"]`)) return;
+    if ([...document.querySelectorAll('link[rel="stylesheet"]')].some(link => new URL(link.href).pathname === STYLE_HREF)) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = STYLE_HREF;
@@ -136,7 +171,7 @@
     const clean = cleanTitle(value);
     if (!clean) return true;
     if (clean.toLowerCase() === FALLBACK_VEHICLE.toLowerCase()) return true;
-    if (clean.toLowerCase() === FALLBACK_VEHICLE_DISPLAY.toLowerCase()) return true;
+    if (clean.toLowerCase() === copy(FALLBACK_VEHICLE_DISPLAY).toLowerCase()) return true;
     return GENERIC_TITLE_PATTERNS.some((pattern) => pattern.test(clean));
   };
   const pageTitle = () => cleanTitle(document.body.dataset.vehicleName || document.querySelector("h1")?.textContent || document.title);
@@ -151,7 +186,10 @@
     const heading = pageTitle();
     return isGenericVehicleName(heading) ? FALLBACK_VEHICLE : heading;
   };
-  const inferMarket = (element) => normalize(element?.dataset?.market || document.body.dataset.marketCountry || document.body.dataset.marketRegion || "");
+  const pageMarket = () => normalize(document.body.dataset.marketCountry
+    || document.querySelector('form.inquiry-form input[name="market_country"]')?.value
+    || document.body.dataset.marketRegion);
+  const inferMarket = (element) => normalize(element?.dataset?.market || pageMarket());
   const inferSource = (element) => normalize(element?.dataset?.source || element?.dataset?.whatsappSource || element?.textContent || element?.getAttribute?.("aria-label") || "WhatsApp button");
   const contextFromElement = (element) => ({
     element,
@@ -163,7 +201,7 @@
     sourceUrl: window.location.href,
     leadSessionId: getLeadSessionId(),
     vehicleFromPage: inferVehicle(element),
-    marketFromPage: normalize(document.body.dataset.marketCountry || document.body.dataset.marketRegion || "")
+    marketFromPage: pageMarket()
   });
   const track = (eventType, context = {}, extra = {}) => {
     if (new URLSearchParams(location.search).has("daily_test_id")) return;
@@ -212,9 +250,9 @@
   const buildDefaultMessage = (context = {}, vehicleOverride = "") => {
     const vehicle = crmVehicleValue(vehicleOverride || context.vehicle || context.vehicleFromPage || "");
     if (vehicle && hasSpecificVehicle(vehicle)) {
-      return "I am interested in " + vehicle + ". Please send me the FOB price, available stock and shipping options.";
+      return copy("I am interested in {vehicle}. Please send me the FOB price, available stock and shipping options.").replace("{vehicle}", () => vehicle);
     }
-    return "I am interested in vehicles from Zhonggu Auto Export. Please send me FOB prices and shipping options.";
+    return copy("Please send FOB prices and shipping options.");
   };
   const syncAutoMessage = (force = false) => {
     if (!modal?.form) return;
@@ -251,35 +289,37 @@
     ensureStyle();
     const overlay = document.createElement("div");
     overlay.className = "zg-wa-overlay";
+    overlay.dir = ["ar", "fa"].includes(language()) ? "rtl" : "ltr";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "zgWaTitle");
     overlay.innerHTML = `
       <section class="zg-wa-dialog" aria-labelledby="zgWaTitle">
         <header class="zg-wa-head">
-          <div><h2 class="zg-wa-title" id="zgWaTitle">Get FOB Price on WhatsApp</h2><p class="zg-wa-subtitle">Please leave your WhatsApp number. Our sales manager will contact you shortly.</p></div>
-          <button class="zg-wa-close" type="button" aria-label="Close">&times;</button>
+          <div><h2 class="zg-wa-title" id="zgWaTitle">${copy("Get FOB Price on WhatsApp")}</h2><p class="zg-wa-subtitle">${copy("Please leave your WhatsApp number. Our sales manager will contact you shortly.")}</p></div>
+          <button class="zg-wa-close" type="button" aria-label="${copy("Close")}">&times;</button>
         </header>
         <form class="zg-wa-form" novalidate autocomplete="off">
           <div class="zg-wa-grid">
-            <label class="zg-wa-field">Name <input name="name" autocomplete="name" required></label>
-            <label class="zg-wa-field">Country / Region <input name="country" autocomplete="country-name" required></label>
-            <label class="zg-wa-field zg-wa-span">WhatsApp <div class="zg-wa-phone-row"><input type="text" name="leadCountryCode" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="+86" required><input type="text" name="leadWhatsappLocal" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="Your WhatsApp number" required></div><div class="zg-wa-code-shortcuts" aria-label="Common country codes"><span>Common codes:</span>${commonCountryCodeButtonsHtml()}</div></label>
-            <label class="zg-wa-field zg-wa-span">Vehicle / Requirement <input name="vehicle" required></label>
-            <label class="zg-wa-field zg-wa-span">Message <textarea name="message" maxlength="1000" placeholder="Please send FOB prices and shipping options."></textarea></label>
+            <label class="zg-wa-field">${copy("Name")} <input name="name" autocomplete="name" required></label>
+            <label class="zg-wa-field">${copy("Country / Region")} <input name="country" autocomplete="country-name" required></label>
+            <label class="zg-wa-field zg-wa-span">WhatsApp <div class="zg-wa-phone-row"><input type="text" name="leadCountryCode" aria-label="${copy('Country calling code')}" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="+86" required><input type="text" name="leadWhatsappLocal" aria-label="${copy('Your WhatsApp number')}" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="${copy("Your WhatsApp number")}" required></div><div class="zg-wa-code-shortcuts" aria-label="${copy("Common country codes")}"><span>${copy("Common country codes")}</span>${commonCountryCodeButtonsHtml()}</div><small>${copy("The phone code may differ from your country or delivery market.")}</small></label>
+            <label class="zg-wa-field zg-wa-span">${copy("Vehicle / Requirement")} <input name="vehicle" required></label>
+            <label class="zg-wa-field zg-wa-span">${copy("Message")} <textarea name="message" maxlength="1000" placeholder="${copy("Please send FOB prices and shipping options.")}"></textarea></label>
           </div>
           <details class="zg-wa-more">
-            <summary><span data-more-label>+ More details</span></summary>
+            <summary><span data-more-label>${copy("+ More details")}</span></summary>
             <div class="zg-wa-grid zg-wa-more-grid">
-              <label class="zg-wa-field">Quantity <input name="quantity" inputmode="numeric" placeholder="1"></label>
-              <label class="zg-wa-field">Destination Port <input name="destinationPort" placeholder="Algiers / Dubai / London"></label>
-              <label class="zg-wa-field">FOB / CIF <select name="quoteType"><option value="FOB">FOB</option><option value="CIF">CIF</option><option value="Unknown">Not sure yet</option></select></label>
+              <label class="zg-wa-field">${copy("Quantity")} <input name="quantity" inputmode="numeric" placeholder="1"></label>
+              <label class="zg-wa-field">${copy("Destination Port")} <input name="destinationPort" placeholder="Algiers / Dubai / London"></label>
+              <label class="zg-wa-field">FOB / CIF <select name="quoteType"><option value="FOB">FOB</option><option value="CIF">CIF</option><option value="Unknown">${copy("Not sure yet")}</option></select></label>
             </div>
           </details>
           <label class="zg-wa-hp" aria-hidden="true">Company Website <input type="text" name="leadCompanyTrap" tabindex="-1" autocomplete="new-password"></label>
           <p class="zg-wa-status" role="status" aria-live="polite"></p>
-          <div class="zg-wa-actions"><button class="zg-wa-secondary" type="button" data-close>Close</button><button class="zg-wa-submit" type="submit">Submit Inquiry</button></div>
+          <div class="zg-wa-actions"><button class="zg-wa-secondary" type="button" data-close>${copy("Close")}</button><button class="zg-wa-submit" type="submit">${copy("Submit Inquiry")}</button></div>
         </form>
-        <div class="zg-wa-success" aria-live="polite"><div class="zg-wa-success-icon" aria-hidden="true"></div><h3>Thank you. Your inquiry has been received.</h3><p>Our sales manager will contact you on WhatsApp shortly.</p><p class="zg-wa-success-small">Your request has been saved in our CRM.</p><div class="zg-wa-actions"><button class="zg-wa-secondary" type="button" data-close>Close</button></div></div>
+        <div class="zg-wa-success" aria-live="polite"><div class="zg-wa-success-icon" aria-hidden="true"></div><h3>${copy("Thank you. Your inquiry has been received.")}</h3><p>${copy("Our sales manager will contact you on WhatsApp shortly.")}</p><p class="zg-wa-success-small">${copy("Your request has been saved in our CRM.")}</p><div class="zg-wa-actions"><button class="zg-wa-secondary" type="button" data-close>${copy("Close")}</button></div></div>
       </section>`;
     document.body.appendChild(overlay);
     modal = {
@@ -310,8 +350,21 @@
       modal.form.elements.leadWhatsappLocal.focus();
     }));
     const more = overlay.querySelector(".zg-wa-more");
-    more?.addEventListener("toggle", () => { const label = more.querySelector("[data-more-label]"); if (label) label.textContent = more.open ? "Less details" : "+ More details"; });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && overlay.classList.contains("is-open")) close(); });
+    more?.addEventListener("toggle", () => { const label = more.querySelector("[data-more-label]"); if (label) label.textContent = more.open ? copy("Less details") : copy("+ More details"); });
+    overlay.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = [...overlay.querySelectorAll('button, input, select, textarea, summary')]
+        .filter(element => element.tabIndex >= 0 && !element.disabled && element.getClientRects().length);
+      const boundary = event.shiftKey ? focusable.at(-1) : focusable[0];
+      if (document.activeElement === (event.shiftKey ? focusable[0] : focusable.at(-1))) {
+        event.preventDefault();
+        boundary?.focus();
+      }
+    });
     return modal;
   };
   const resetUiState = (ui = modal) => {
@@ -327,14 +380,15 @@
     ui.status.classList.remove("is-error");
     const successTitle = ui.success.querySelector("h3");
     const successText = ui.success.querySelectorAll("p");
-    if (successTitle) successTitle.textContent = "Thank you. Your inquiry has been received.";
-    if (successText[0]) successText[0].textContent = "Our sales manager will contact you on WhatsApp shortly.";
-    if (successText[1]) successText[1].textContent = "Your request has been saved in our CRM.";
+    if (successTitle) successTitle.textContent = copy("Thank you. Your inquiry has been received.");
+    if (successText[0]) successText[0].textContent = copy("Our sales manager will contact you on WhatsApp shortly.");
+    if (successText[1]) successText[1].textContent = copy("Your request has been saved in our CRM.");
     ui.submit.disabled = false;
-    ui.submit.textContent = "Submit Inquiry";
+    ui.submit.textContent = copy("Submit Inquiry");
   };
   const open = (context = {}) => {
     if (new URLSearchParams(location.search).has("daily_test_id")) {
+      activeContext = context;
       const ui = createModal();
       ui.overlay.classList.add("is-open");
       ui.overlay.setAttribute("aria-hidden", "false");
@@ -344,6 +398,7 @@
       const texts = ui.success.querySelectorAll("p");
       texts[0].textContent = "WhatsApp tracking and submission are disabled. Use the daily-test inquiry form.";
       texts[1].textContent = "No customer record or external message was created.";
+      ui.overlay.querySelector(".zg-wa-close").focus();
       return;
     }
     activeContext = { ...context, leadSessionId: context.leadSessionId || getLeadSessionId() };
@@ -351,26 +406,28 @@
     resetUiState(ui);
     ui.form.reset();
     const detectedVehicle = context.vehicle || context.vehicleFromPage || FALLBACK_VEHICLE;
-    const displayVehicle = isGenericVehicleName(detectedVehicle) ? FALLBACK_VEHICLE_DISPLAY : detectedVehicle;
+    const displayVehicle = isGenericVehicleName(detectedVehicle) ? copy(FALLBACK_VEHICLE_DISPLAY) : detectedVehicle;
     ui.form.elements.vehicle.value = displayVehicle;
     ui.form.elements.vehicle.title = crmVehicleValue(detectedVehicle);
     const more = ui.overlay.querySelector(".zg-wa-more");
-    if (more) { more.open = false; const label = more.querySelector("[data-more-label]"); if (label) label.textContent = "+ More details"; }
+    if (more) { more.open = false; const label = more.querySelector("[data-more-label]"); if (label) label.textContent = copy("+ More details"); }
     ui.form.elements.quoteType.value = "FOB";
     syncCountryCodeFromCountry(true);
     syncAutoMessage(true);
     ui.overlay.classList.add("is-open");
     document.documentElement.classList.add("zg-wa-modal-lock");
-    window.setTimeout(() => ui.form.elements.name.focus(), 60);
+    ui.form.elements.name.focus();
     window.ZhongguTracking?.openForm("whatsapp_modal");
     track("whatsapp_form_open", activeContext);
   };
   function close() {
-    if (!modal) return;
+    if (!modal || isSubmitting && !modal.form.hidden) return;
     modal.overlay.classList.remove("is-open");
     document.documentElement.classList.remove("zg-wa-modal-lock");
     resetUiState(modal);
     modal.form.reset();
+    activeContext?.element?.focus();
+    activeContext = null;
   }
   const fieldError = (name, message) => {
     const field = modal.form.elements[name];
@@ -386,24 +443,24 @@
     const form = ui.form;
     const data = Object.fromEntries(new FormData(form));
     const required = [
-      ["name", "Please enter your name."],
-      ["country", "Please enter your country."],
-      ["leadWhatsappLocal", "Please select country code and enter your WhatsApp number."],
-      ["vehicle", "Please enter the vehicle model."]
+      ["name", copy("Please enter your name.")],
+      ["country", copy("Please enter your country.")],
+      ["leadWhatsappLocal", copy("Please select country code and enter your WhatsApp number.")],
+      ["vehicle", copy("Please enter the vehicle model.")]
     ];
     for (const [name, message] of required) {
       if (!normalize(data[name])) return fieldError(name, message);
     }
     const whatsappParts = buildWhatsappParts(data.leadCountryCode, data.leadWhatsappLocal);
-    if (!whatsappParts.countryCode || !whatsappParts.whatsappLocal || whatsappParts.whatsappLocal.length < 5) return fieldError("leadWhatsappLocal", "Please select country code and enter your WhatsApp number.");
-    if (!/^\d{8,15}$/.test(whatsappParts.whatsapp)) return fieldError("leadWhatsappLocal", "Please enter a valid WhatsApp number with country code.");
+    if (!whatsappParts.countryCode || !whatsappParts.whatsappLocal || whatsappParts.whatsappLocal.length < 5) return fieldError("leadWhatsappLocal", copy("Please select country code and enter your WhatsApp number."));
+    if (!/^\d{8,15}$/.test(whatsappParts.whatsapp)) return fieldError("leadWhatsappLocal", copy("Please enter a valid WhatsApp number with country code."));
     form.elements.leadCountryCode.value = whatsappParts.countryCode;
     form.elements.leadWhatsappLocal.value = whatsappParts.whatsappLocal;
     ui.status.textContent = "";
     ui.status.classList.remove("is-error");
     isSubmitting = true;
     ui.submit.disabled = true;
-    ui.submit.textContent = "Submitting...";
+    ui.submit.textContent = copy("Submitting...");
     const payload = {
       name: data.name,
       submissionId: activeContext.submissionId || (activeContext.submissionId = crypto.randomUUID()),
@@ -420,6 +477,7 @@
       quoteType: data.quoteType || "FOB",
       message: data.message,
       leadCompanyTrap: data.leadCompanyTrap,
+      language: document.documentElement.lang,
       sourceType: "website_form",
       sourceChannel: "whatsapp_button",
       sourceEntry: "get_fob_price_modal",
@@ -444,10 +502,7 @@
       try { result = responseText ? JSON.parse(responseText) : {}; } catch { result = {}; }
       console.info("Zhonggu CRM API response", { status: response.status, ok: response.ok, stored: result.stored, id: result.id, source: result.source });
       if (!response.ok || result.success === false || result.ok === false || result.stored !== true) {
-        let message = "Submission failed. Please check your information and try again.";
-        if (response.status === 405) message = "Submission failed: API method is not allowed. Please check backend route POST /api/public/whatsapp-lead.";
-        else if (response.status === 404) message = "Submission failed: lead submit API not found.";
-        else if (result.error) message = result.error;
+        const message = copy("Submission failed. Please check your information and try again.");
         console.error("WhatsApp lead submit failed", { submitUrl: API_LEAD, status: response.status, responseText });
         const submitError = new Error(message);
         submitError.logged = true;
@@ -458,23 +513,24 @@
       const successText = ui.success.querySelectorAll("p");
       if (result.id) console.info("Zhonggu WhatsApp lead saved ok", { id: result.id, source: result.source, stored: result.stored });
       if (result.duplicate) {
-        if (successTitle) successTitle.textContent = "Thank you. Your inquiry has already been received.";
-        if (successText[0]) successText[0].textContent = "Our sales manager will contact you on WhatsApp shortly.";
+        if (successTitle) successTitle.textContent = copy("Thank you. Your inquiry has already been received.");
+        if (successText[0]) successText[0].textContent = copy("Our sales manager will contact you on WhatsApp shortly.");
         if (successText[1]) successText[1].textContent = "";
       }
       form.hidden = true;
       ui.submit.disabled = true;
       ui.success.classList.add("is-open");
+      ui.success.querySelector("[data-close]").focus();
       if (successAutoClose) window.setTimeout(close, 3000);
     } catch (error) {
       if (!error?.logged) console.error("WhatsApp lead submit failed", { submitUrl: API_LEAD, status: 0, responseText: error?.message || "" });
-      ui.status.textContent = error.message || "Submission failed. Please check your information and try again.";
+      ui.status.textContent = copy("Submission failed. Please check your information and try again.");
       ui.status.classList.add("is-error");
     } finally {
       if (!form.hidden) {
         isSubmitting = false;
         ui.submit.disabled = false;
-        ui.submit.textContent = "Submit Inquiry";
+        ui.submit.textContent = copy("Submit Inquiry");
       }
     }
   }
@@ -491,7 +547,7 @@
   const attach = (root = document) => {
     ensureStyle();
     root.querySelectorAll?.(SELECTOR).forEach((element) => {
-      if (element.hasAttribute("data-whatsapp-direct")) return;
+      if (element.matches("[data-whatsapp-direct], [data-whatsapp-inquiry-bubble]")) return;
       element.dataset.whatsappButton = "true";
       if (element.tagName === "A" && !element.dataset.originalWhatsappHref) element.dataset.originalWhatsappHref = element.getAttribute("href") || "";
       if (element.tagName === "A") element.setAttribute("href", "#contact-whatsapp");
