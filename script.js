@@ -1210,7 +1210,9 @@ const ensureWhatsappPhoneFields = (form, fields) => {
       callingSelect.append(option);
     });
     const market = document.body.dataset.marketCountry || form.querySelector('[name="country"]')?.value || "";
-    callingSelect.value = previous || ({ Egypt: "+20", Iraq: "+964", Iran: "+98" }[market] || "");
+    const defaultCountry = form.dataset.defaultPhoneCountry;
+    const defaultOption = defaultCountry && Array.from(callingSelect.options).find(option => option.dataset.country === defaultCountry);
+    callingSelect.value = previous || defaultOption?.value || ({ Egypt: "+20", Iraq: "+964", Iran: "+98" }[market] || "");
   }
   const phone = form.querySelector('[name="phone_number"]');
   if (phone) {

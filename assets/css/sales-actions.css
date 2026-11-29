@@ -43,3 +43,31 @@
 }
 
 .inquiry-form [hidden]{display:none!important}.inquiry-form select{max-width:100%;min-width:0}.sales-actions{flex-wrap:wrap}
+
+.coolray-desktop-chat { display: none; }
+@media (width > 700px) {
+  .coolray-desktop-chat {
+    display: block;
+    position: fixed;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    z-index: 30;
+  }
+  .coolray-desktop-chat .sales-actions__chat {
+    color: white;
+    background: #075d44;
+    border-radius: 2rem;
+    box-shadow: 0 .25rem .8rem #07483133;
+  }
+}
+.coolray-terms { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; margin-block: 1rem; }
+.coolray-terms a, .trim-quote { font-weight: 700; }
+.trim-quote { display: block; margin-block: .5rem; }
+#coolray-price-summary small { display: block; margin-block: .5rem; }
+.coolray-table-wrap table { width: 100%; border-collapse: collapse; }
+.coolray-table-wrap th, .coolray-table-wrap td { text-align: start; padding: .6rem; border-bottom: 1px solid #ced9df; }
+@media (max-width: 700px) {
+  .coolray-table-wrap thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .coolray-table-wrap tr { display: block; padding: .6rem; margin-block: .6rem; border: 1px solid #ced9df; border-radius: .5rem; }
+  .coolray-table-wrap td, .coolray-table-wrap th { display: block; padding: .15rem; border: 0; }
+}
