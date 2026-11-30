@@ -6,7 +6,7 @@
     ru: ['Запросить цену', 'Написать в WhatsApp', 'Спросить о похожих авто', model => `Здравствуйте! Меня интересует ${model}. Сообщите, пожалуйста, наличие и цену на экспорт.`],
     es: ['Solicitar cotización', 'Chatear por WhatsApp', 'Consultar por autos similares', model => `Hola, me interesa ${model}. ¿Podrían indicarme la disponibilidad y el precio de exportación?`]
   };
-  const chatLinks = document.querySelectorAll('[data-whatsapp-direct]');
+  const chatLinks = document.querySelectorAll('[data-whatsapp-direct]:not([data-whatsapp-bubble])');
   const quoteLinks = document.querySelectorAll('[data-sales-quote]');
   const params = new URLSearchParams(location.search);
   const isolated = params.has('daily_test_id');

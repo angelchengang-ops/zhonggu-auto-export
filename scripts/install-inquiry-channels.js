@@ -6,7 +6,9 @@ function walk(dir){for(const entry of fs.readdirSync(path.join(root,dir),{withFi
 walk('');let count=0;
 for(const file of files){
  let html=fs.readFileSync(path.join(root,file),'utf8');
- if(!/<form[^>]+inquiry-form|data-sales-quote|#contact-whatsapp|class="quote-link"|wa\.me/.test(html))continue;
+ // A previously built floating bubble is not a reason to install a separate quote form.
+ const pageContent=html.replace(/<a\b[^>]*\bdata-whatsapp-bubble\b[^>]*>[\s\S]*?<\/a>/g,'');
+ if(!/<form[^>]+inquiry-form|data-sales-quote|#contact-whatsapp|class="quote-link"|wa\.me/.test(pageContent))continue;
  const lang=html.match(/<html[^>]+lang="([^"]+)/)?.[1].split('-')[0]||'en';const [quote,chat]=labels[lang]||labels.en;
  if(lang!=='en'&&!/<body[^>]*localized-market-page/.test(html))html=html.replace(/<body([^>]*)class="([^"]*)"/, '<body$1class="$2 localized-market-page"');
  if(!/<form[^>]+inquiry-form/.test(html)){
@@ -21,7 +23,7 @@ for(const file of files){
   html=html.replace(/<body([^>]*)>/,'<body$1 data-lightweight-page>');
  }
  html=html.replace(/<a\b([^>]+)>([\s\S]*?)<\/a>/g,(all,attrs,content)=>{
-  if(!/wa\.me|#contact-whatsapp|data-whatsapp-button/.test(attrs))return all;
+  if(/\bdata-whatsapp-bubble\b/.test(attrs)||!/wa\.me|#contact-whatsapp|data-whatsapp-button/.test(attrs))return all;
   if(!/data-whatsapp-direct/.test(attrs))attrs+=' data-whatsapp-direct';
   attrs=attrs.replace(/href="[^"]*"/,'href="https://wa.me/8618661888866"');
   return `<a${attrs}>${chat}</a>`;

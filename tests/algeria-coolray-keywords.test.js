@@ -48,7 +48,7 @@ test('each Algeria Coolray landing keeps the selected trim and quote on its own 
     for (const car of cars) {
       assert.ok(html.includes('data-vehicle-id="' + car.id + '"'), car.id);
     }
-    assert.equal(html.split('data-whatsapp-inquiry-bubble').length - 1, 1, file);
+    assert.equal(html.split('data-whatsapp-bubble').length - 1, 1, file);
     assert.doesNotMatch(html, /data-source="direct_whatsapp_(?:desktop_float|mobile)"/);
     assert.match(html, /sales-actions--mobile"><a[^>]+data-sales-quote/, file);
     assert.ok(html.includes('data-inquiry-submit'), file);

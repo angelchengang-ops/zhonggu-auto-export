@@ -36,7 +36,7 @@ test('Iran content and basic inquiry remain usable without third-party scripts o
     const html=read(file);
     assert.ok(html.includes('data-lightweight-page="true"'));
     assert.ok(html.includes('localized-market-page'));
-    assert.match(html, /data-whatsapp-inquiry-bubble/);
+    assert.match(html, /data-whatsapp-bubble/);
     assert.ok(/data-whatsapp-direct/.test(html), 'optional chat is an ordinary direct link; the quote form remains first-party');
     assert.ok(!/fonts\.googleapis|fonts\.gstatic|recaptcha|<iframe|<video|<img|lead-gen\.js/.test(html));
     const remoteScripts=[...html.matchAll(/<script[^>]*src="(https?:\/\/[^" ]+)"[^>]*>/g)];

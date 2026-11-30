@@ -76,6 +76,15 @@
     root.querySelectorAll?.('form.inquiry-form').forEach(initForm);
     root.querySelectorAll?.(chatSelector).forEach(link=>{
       if(link.closest('.zg-wa-dialog')||link.dataset.inquiryChatReady)return;
+      if(link.hasAttribute('data-whatsapp-bubble')){
+        link.dataset.inquiryChatReady='true';
+        if(isolated){
+          link.removeAttribute('href');
+          link.removeAttribute('target');
+          link.setAttribute('aria-disabled','true');
+        }
+        return;
+      }
       if(link.tagName!=='A'){const anchor=document.createElement('a');for(const attr of link.attributes)anchor.setAttribute(attr.name,attr.value);anchor.textContent=link.textContent;link.replaceWith(anchor);link=anchor;}
       link.dataset.inquiryChatReady='true';link.setAttribute('data-whatsapp-direct','');
       // Use the existing official destination, including dynamically created legacy links.
@@ -165,7 +174,7 @@
       const codeSelect=f.querySelector('[name="calling_code"]');if(codeSelect?.options[0])codeSelect.options[0].textContent=({ar:'اختر رمز الدولة',fr:'Choisir un indicatif',ru:'Выберите код страны',es:'Seleccione el prefijo',fa:'کد کشور را انتخاب کنید'})[lang]||'Select country code';
       if(phoneWords)for(const [i,name] of ['calling_code','phone_number'].entries()){const span=f.querySelector(`[name="${name}"]`)?.closest('label')?.querySelector('span');if(span)span.textContent=phoneWords[i];}
     });
-    document.querySelectorAll('[data-whatsapp-direct]').forEach(a=>{if(a.textContent!==w[1])a.textContent=w[1];a.setAttribute('aria-label',w[1]);});
+    document.querySelectorAll('[data-whatsapp-direct]').forEach(a=>{if(!a.hasAttribute('data-whatsapp-bubble')&&a.textContent!==w[1])a.textContent=w[1];a.setAttribute('aria-label',w[1]);});
     enhance();
   }
   enhance();localize();
