@@ -3,6 +3,27 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const site = 'https://zhongguauto.com';
+const chat = 'https://wa.me/8618661888866';
+const escapeAttr = value => value.replace(/[&<>"']/g, char =>
+  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
+const decodeAttr = value => value.replace(/&(?:amp|lt|gt|quot|apos|#39);/g, entity =>
+  ({'&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&#39;': "'"}[entity]));
+const generalMessage = {
+  en: 'Hello, I’d like to ask about exporting a vehicle.',
+  fr: 'Bonjour, j’aimerais me renseigner sur l’exportation d’un véhicule.',
+  ar: 'مرحباً، أود الاستفسار عن تصدير سيارة.',
+  ru: 'Здравствуйте! Хочу узнать об экспорте автомобиля.',
+  es: 'Hola, quisiera consultar sobre la exportación de un vehículo.',
+  fa: 'سلام، می‌خواهم درباره صادرات خودرو اطلاعات بگیرم.'
+};
+const vehicleMessage = {
+  en: model => `Hello, I’m interested in ${model}. Could you share availability and export pricing?`,
+  fr: model => `Bonjour, je m’intéresse à ${model}. Pouvez-vous m’indiquer la disponibilité et le prix à l’export ?`,
+  ar: model => `مرحباً، أنا مهتم بـ ${model}. هل يمكنكم إرسال معلومات التوفر وسعر التصدير؟`,
+  ru: model => `Здравствуйте! Меня интересует ${model}. Сообщите, пожалуйста, наличие и цену на экспорт.`,
+  es: model => `Hola, me interesa ${model}. ¿Podrían indicarme la disponibilidad y el precio de exportación?`,
+  fa: model => `سلام، به ${model} علاقه دارم. لطفاً موجودی و قیمت صادراتی را اعلام کنید.`
+};
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const write = (file, html) => fs.writeFileSync(path.join(root, file), html);
 const sitemapPaths = name => [...read(`sitemap-${name}-current.xml`).matchAll(/<loc>([^<]+)<\/loc>/g)]
@@ -12,12 +33,12 @@ const htmlPaths = new Set([...sitemapPaths('pages'), ...sitemapPaths('landing'),
 const htmlPath = pathname => pathname.endsWith('/') ? `${pathname.slice(1)}index.html`
   : pathname.slice(1) + (pathname.endsWith('.html') ? '' : '.html');
 const labels = {
-  en: 'Request a quote via WhatsApp',
-  fr: 'Demander un devis via WhatsApp',
-  ar: 'اطلب عرض سعر عبر واتساب',
-  ru: 'Запросить цену через WhatsApp',
-  es: 'Solicitar cotización por WhatsApp',
-  fa: 'درخواست قیمت از طریق واتساپ'
+  en: 'Chat on WhatsApp',
+  fr: 'Discuter sur WhatsApp',
+  ar: 'تواصل عبر واتساب',
+  ru: 'Написать в WhatsApp',
+  es: 'Chatear por WhatsApp',
+  fa: 'گفتگو در واتساپ'
 };
 
 for (const pathname of htmlPaths) {
@@ -25,9 +46,17 @@ for (const pathname of htmlPaths) {
   let html = read(file);
   const lang = html.match(/<html\b[^>]*\blang="([^"]+)"/i)?.[1].toLowerCase().split('-')[0];
   const label = labels[lang] || labels.en;
-  if (!html.includes('data-whatsapp-inquiry-bubble')) {
-    const button = `<button type="button" class="zg-whatsapp-bubble" data-whatsapp-inquiry-bubble data-source="floating_whatsapp" aria-haspopup="dialog" aria-label="${label}"><span aria-hidden="true">WhatsApp</span></button>`;
-    html = html.replace('</body>', button + '</body>');
+  const body = html.match(/<body\b[^>]*>/i)?.[0] || '';
+  const model = decodeAttr(body.match(/\bdata-vehicle-name="([^"]*)"/i)?.[1] || '').trim();
+  const url = new URL(chat);
+  url.searchParams.set('text', model
+    ? (vehicleMessage[lang] || vehicleMessage.en)(model) + '\n' + new URL(pathname, site).href
+    : generalMessage[lang] || generalMessage.en);
+  const link = `<a class="zg-whatsapp-bubble" data-whatsapp-bubble data-whatsapp-direct data-source="floating_whatsapp"${model ? ` data-vehicle="${escapeAttr(model)}"` : ''} href="${escapeAttr(url.href)}" target="_blank" rel="noopener noreferrer" aria-label="${label}"><span aria-hidden="true">WhatsApp</span></a>`;
+  html = html.replace(/<(a|button)\b[^>]*\bdata-whatsapp-(?:inquiry-)?bubble\b[^>]*>[\s\S]*?<\/\1>/g, '');
+  html = html.replace('</body>', link + '</body>');
+  if (!/<script\b[^>]*src="\/assets\/js\/inquiry-channels\.js(?:\?|")/.test(html)) {
+    html = html.replace('</body>', '<script defer src="/assets/js/inquiry-channels.js"></script></body>');
   }
   // Keep the fixed quote action while consolidating the floating WhatsApp entries.
   html = html.replace(/(<div class="sales-actions sales-actions--mobile">[\s\S]*?<\/a>)<a\b[^>]*class="sales-actions__link sales-actions__chat"[^>]*>[\s\S]*?<\/a>/g, '$1');
