@@ -1,3 +1,37 @@
+# Legacy SEO template: keep supported slug links on their static replacements.
+/seo.html slug=china-used-car-exporter /china-used-car-exporter.html 301!
+/seo slug=china-used-car-exporter /china-used-car-exporter.html 301!
+/seo.html slug=china-new-car-exporter /china-new-car-exporter.html 301!
+/seo slug=china-new-car-exporter /china-new-car-exporter.html 301!
+/seo.html slug=chinese-vehicle-export-company /chinese-vehicle-export-company.html 301!
+/seo slug=chinese-vehicle-export-company /chinese-vehicle-export-company.html 301!
+/seo.html slug=buy-cars-from-china /buy-cars-from-china.html 301!
+/seo slug=buy-cars-from-china /buy-cars-from-china.html 301!
+/seo.html slug=export-cars-from-china-to-algeria /export-cars-from-china-to-algeria.html 301!
+/seo slug=export-cars-from-china-to-algeria /export-cars-from-china-to-algeria.html 301!
+/seo.html slug=export-cars-from-china-to-uae /export-cars-from-china-to-uae.html 301!
+/seo slug=export-cars-from-china-to-uae /export-cars-from-china-to-uae.html 301!
+/seo.html slug=export-cars-from-china-to-africa /export-cars-from-china-to-africa.html 301!
+/seo slug=export-cars-from-china-to-africa /export-cars-from-china-to-africa.html 301!
+/seo.html slug=byd-car-exporter-china /byd-car-exporter-china.html 301!
+/seo slug=byd-car-exporter-china /byd-car-exporter-china.html 301!
+/seo.html slug=geely-car-exporter-china /landing/geely-car-exporter-china/ 301!
+/seo slug=geely-car-exporter-china /landing/geely-car-exporter-china/ 301!
+/seo.html slug=bestune-car-exporter-china /bestune-car-exporter-china.html 301!
+/seo slug=bestune-car-exporter-china /bestune-car-exporter-china.html 301!
+/seo.html slug=toyota-used-cars-china /toyota-used-cars-china.html 301!
+/seo slug=toyota-used-cars-china /toyota-used-cars-china.html 301!
+/seo.html slug=honda-used-cars-china /honda-used-cars-china.html 301!
+/seo slug=honda-used-cars-china /honda-used-cars-china.html 301!
+/seo.html slug=brands /brands.html 301!
+/seo slug=brands /brands.html 301!
+/seo.html slug=new-cars /new-cars.html 301!
+/seo slug=new-cars /new-cars.html 301!
+/seo.html slug=process /export-process.html 301!
+/seo slug=process /export-process.html 301!
+/seo.html /car-importer-center.html 301!
+/seo /car-importer-center.html 301!
+
 # Hong Kong company profile canonical route
 /hong-kong.html /hong-kong 301!
 /hong-kong /hong-kong.html 200!
