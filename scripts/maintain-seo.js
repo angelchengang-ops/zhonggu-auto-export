@@ -123,11 +123,37 @@ for (const [landingPath, rootPath] of landingToRoot.entries()) {
   explicitAliases.set(`${landingPath}index.html`, rootPath);
 }
 
+// Normalize crawlable links using the same permanent aliases as the host.
+const pageRedirects = new Map();
+for (const line of read('_redirects').split(/\r?\n/)) {
+  const [from, to, status] = line.trim().split(/\s+/);
+  if (status !== '301!' || !/^\/[\w./-]*$/.test(from) || !/^\/[\w./-]*$/.test(to)) continue;
+  if (!pageRedirects.has(from)) pageRedirects.set(from, to);
+}
+
+const canonicalLink = (value, relative) => {
+  if (!value || value.startsWith('#') || value.startsWith('?')) return value;
+  const pageUrl = siteUrl(relative.replace(/(?:^|\/)index\.html$/, '/').replace(/\/+/g, '/'));
+  let url;
+  try { url = new URL(value, pageUrl); } catch { return value; }
+  if (url.origin !== SITE) return value;
+  if (/^\/seo(?:\.html)?$/.test(url.pathname) && url.searchParams.has('slug')) return value;
+  const seen = new Set();
+  let pathname = url.pathname;
+  while (pageRedirects.has(pathname)) {
+    if (seen.has(pathname)) return value;
+    seen.add(pathname);
+    pathname = pageRedirects.get(pathname);
+  }
+  if (pathname === url.pathname) return value;
+  return (value.startsWith(SITE) ? SITE : '') + pathname + url.search + url.hash;
+};
+
 const rootToLandingFileNames = new Set([...rootToLanding.keys()].map((item) => item.slice(1)));
 const landingToRootDirs = new Set([...landingToRoot.keys()].map((item) => item.replace(/^\//, '')));
 const ignoredDirs = new Set(['.git', 'node_modules', '.npm-cache', 'tmp', 'media-inbox', 'media-processed', 'media-trash', '__pycache__']);
 const sitemapExcludedDirs = new Set(['admin', 'public/admin', 'tmp']);
-const sitemapExcludedFiles = new Set(['404.html', 'thank-you.html', 'vehicle.html', 'IMAGE_PREVIEW_INDEX.html', 'yandex_a5df6318b9ba25fb.html']);
+const sitemapExcludedFiles = new Set(['404.html', 'thank-you.html', 'vehicle.html', 'seo.html', 'IMAGE_PREVIEW_INDEX.html', 'yandex_a5df6318b9ba25fb.html']);
 
 const splitSuffix = (value) => {
   const input = String(value || '');
@@ -205,7 +231,13 @@ const normalizeTextFiles = () => {
   const files = listFiles(ROOT, (_relative, name) => ['.html', '.xml'].includes(path.extname(name).toLowerCase()));
   for (const relative of files) {
     const before = read(relative);
-    const after = normalizeContent(before);
+    let after = normalizeContent(before);
+    if (relative.endsWith('.html')) {
+      after = after.replace(/<a\b[^>]*>/gi, tag => tag.replace(
+        /(\shref\s*=\s*)(["'])(.*?)\2/i,
+        (_match, attribute, quote, value) => attribute + quote + canonicalLink(value, relative) + quote
+      ));
+    }
     if (after !== before && writeOptional(relative, after)) changed += 1;
   }
   return changed;
