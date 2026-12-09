@@ -30,6 +30,7 @@ async function notify(event,lead){
 }
 async function status(store,ref){
   const job=await store.get("jobs/"+ref,{type:"json"});
-  return {ref,state:job?.state || "missing"};
+  const reason=job?.reason==="authentication" ? (process.env.ZHONGGU_DINGTALK_INQUIRY_CREDENTIALS ? "钉钉应用认证暂未通过" : "当前部署未配置钉钉应用凭据") : job?.reason==="rejected" ? "钉钉拒绝了这次发送" : "";
+  return {ref,state:job?.state || "missing",reason};
 }
 module.exports={matches,isCurrent,notify,status,refFor};
