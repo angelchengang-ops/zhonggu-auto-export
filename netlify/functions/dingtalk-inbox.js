@@ -65,7 +65,9 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
 
     let owner;
     try {
-      owner = await identify(code);
+      owner = input.assignment === true && input.login === "web"
+        ? await require("../lib/dingtalk-inquiry").identifyWebMember(code)
+        : await identify(code);
     } catch {
       console.error("[dingtalk-inbox] DingTalk identity service unavailable");
       return respond(503, { error: "IDENTITY_UNAVAILABLE" });
