@@ -351,6 +351,7 @@ https://www.zhongguauto.com/* https://zhongguauto.com/:splat 301!
 /ar/landing/export-cars-to-algeria /ar/export-cars-from-china-to-algeria.html 301!
 /ar/landing/export-cars-to-algeria/index.html /ar/export-cars-from-china-to-algeria.html 301!
 
+/admin/employees.html /admin/sales-users.html 301
 /admin /admin/index.html 302
 /admin/ /admin/index.html 302
 
