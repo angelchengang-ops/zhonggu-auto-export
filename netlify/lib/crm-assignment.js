@@ -1,7 +1,7 @@
 const {createHash}=require("node:crypto");
 const accounts=require("./employees");
 const {readLeads}=require("../functions/crm-store");
-const {openStore,createOutbox}=require("./dingtalk-outbox");
+const {openAssignmentStore,createOutbox}=require("./dingtalk-outbox");
 const refFor=lead=>createHash("sha256").update(JSON.stringify(["assignment",lead.id,lead.assignmentVersion])).digest("hex");
 async function staff(event,id){
   const {users}=await accounts.snapshot(await accounts.directory(event||{}));
@@ -24,7 +24,7 @@ async function notify(event,lead){
   if(!lead.assignedTo || !lead.assignmentVersion)return null;
   const member=await staff(event,lead.assignedTo);
   if(!member?.dingUserId)return {state:"unbound"};
-  const store=await openStore(event);
+  const store=await openAssignmentStore(event);
   const ref=await createOutbox(store).enqueue(lead,{version:lead.assignmentVersion,staff:lead.assignedTo,recipient:member.dingUserId,origin:cardOrigin(event)});
   return status(store,ref);
 }
@@ -33,4 +33,4 @@ async function status(store,ref){
   const reason=job?.reason==="authentication" ? (process.env.ZHONGGU_DINGTALK_INQUIRY_CREDENTIALS ? "钉钉应用认证暂未通过" : "当前部署未配置钉钉应用凭据") : job?.reason==="rejected" ? "钉钉拒绝了这次发送" : "";
   return {ref,state:job?.state || "missing",reason};
 }
-module.exports={matches,isCurrent,notify,status,refFor};
+module.exports={cardOrigin,matches,isCurrent,notify,status,refFor};

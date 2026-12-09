@@ -149,8 +149,16 @@ async function queueInquiry(lead, event) {
   return createOutbox(await openStore(event)).enqueue(lead);
 }
 
+async function openAssignmentStore(event = {}) {
+  const host = new URL(event.rawUrl || "https://zhongguauto.com").hostname;
+  const match = /^deploy-preview-(\d+)--zhonggu-auto-export\.netlify\.app$/.exec(host);
+  const name = "zhonggu-assignment-notices" + (match ? "-preview-"+match[1] : "");
+  return require("./employees").directory(event,name);
+}
 async function runOutbox(event) {
-  return createOutbox(await openStore(event)).sweep();
+  const [owner,staff]=await Promise.all([openStore(event),openAssignmentStore(event)]);
+  const [a,b]=await Promise.all([createOutbox(owner).sweep(),createOutbox(staff).sweep()]);
+  return {checked:a.checked+b.checked,errors:a.errors+b.errors};
 }
 
-module.exports = { createOutbox, openStore, queueInquiry, runOutbox };
+module.exports = { createOutbox, openStore, openAssignmentStore, queueInquiry, runOutbox };

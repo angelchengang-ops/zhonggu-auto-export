@@ -23,7 +23,7 @@ test("same card resolves for assigned staff only and is rejected after reassignm
  const lead={id:"TEST",name:"fictional",assignedTo:"sale-a",assignmentVersion:"v1",email:"fixture@example.invalid"};
  t.mock.method(sessions,"requireEmployee",async()=>staff);
  t.mock.method(crm,"readLeads",async()=>({items:[lead]}));
- t.mock.method(outbox,"openStore",async()=>({get:async()=>({staff:"sale-a",version:"v1",recipient:"ding-a",leadId:"TEST"})}));
+ t.mock.method(outbox,"openAssignmentStore",async()=>({get:async()=>({staff:"sale-a",version:"v1",recipient:"ding-a",leadId:"TEST"})}));
  t.mock.method(logging,"audit",async()=>{});
  const handler=require("../netlify/functions/admin-assignment").handler;
  const req={httpMethod:"GET",rawUrl:"https://example.invalid/api/admin/assignment?ref="+refFor(lead)};
