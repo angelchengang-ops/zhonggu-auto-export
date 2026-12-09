@@ -7,11 +7,7 @@ const backoff = [5, 15, 60, 240];
 const terminal = new Set(["delivered", "failed", "uncertain"]);
 
 async function openStore(event) {
-  const { getStore, connectLambda } = await import("netlify-notification-blobs");
-  // Lambda compatibility supplies a fresh context per invocation.
-  if (event?.blobs && !globalThis.netlifyBlobsContext) connectLambda(event);
-  // Atomic conditional writes arbitrate claims even if a cached read sees an old version.
-  return getStore({name:"zhonggu-dingtalk-outbox", consistency:"strong"});
+  return require("./employees").directory(event || {}, "zhonggu-dingtalk-outbox");
 }
 
 function createOutbox(store, transport = ding, now = Date.now) {

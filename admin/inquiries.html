@@ -295,6 +295,9 @@
       let box=document.getElementById("assignmentDelivery");
       if(!box){box=document.createElement("p");box.id="assignmentDelivery";box.setAttribute("role","status");$("detailPanel").before(box);}
       box.replaceChildren(document.createTextNode(id+" · "+(deliveryLabels[n.state]||n.state)));
+      if(["missing","unconfirmed","unbound"].includes(n.state)){
+        const retry=document.createElement("button");retry.textContent="核对并补发";retry.onclick=async()=>{retry.disabled=true;try{showDelivery(id,await apiJson("/api/admin/assignment?lead="+encodeURIComponent(id),{method:"POST"}))}catch(e){toast(e.message,true)}finally{retry.disabled=false}};box.append(" ",retry);
+      }
       if(n.ref && ["accepted","queued","sending"].includes(n.state)){
         const b=document.createElement("button");b.textContent="刷新送达状态";b.onclick=async()=>{try{showDelivery(id,await apiJson("/api/admin/assignment?status=1&ref="+encodeURIComponent(n.ref)))}catch(e){toast(e.message,true)}};box.append(" ",b);
       }

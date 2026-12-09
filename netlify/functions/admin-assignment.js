@@ -4,11 +4,12 @@ const assignment=require("../lib/crm-assignment");
 const {readLeads}=require("./crm-store");
 const {audit}=require("../lib/crm-audit");
 exports.handler=async event=>{
-  if(event.httpMethod!=="GET")return json(405,{});
+  if(!["GET","POST"].includes(event.httpMethod))return json(405,{});
   try{
     const user=await requireEmployee(event);
     if(user.statusCode)return user;
     const q=new URL(event.rawUrl||event.path,"https://localhost").searchParams;
+    if(event.httpMethod==="POST" && !q.has("lead"))return json(405,{});
     if(q.has("lead")){
       if(user.role!=="admin")return json(403,{});
       const {items}=await readLeads({syncForms:false});
@@ -17,6 +18,7 @@ exports.handler=async event=>{
       const store=await openStore(event);
       const ref=assignment.refFor(lead);
       const binding=await store.get("assignments/"+ref,{type:"json"});
+      if(!binding && event.httpMethod==="POST") return json(200,await assignment.notify(event,lead));
       if(!binding) return json(200,{state:"missing"});
       await createOutbox(store).process(ref);
       return json(200,await assignment.status(store,ref));
