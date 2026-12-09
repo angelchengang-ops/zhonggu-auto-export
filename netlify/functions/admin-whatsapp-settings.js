@@ -1,5 +1,5 @@
 const { readWhatsappSettings, writeWhatsappSettings } = require("./crm-store");
-const { json, requireAdmin } = require("./admin-session");
+const { json, requireStaffAdmin } = require("./admin-session");
 
 const parseBody = (event) => {
   const raw = event.body || "";
@@ -9,7 +9,7 @@ const parseBody = (event) => {
 };
 
 exports.handler = async (event) => {
-  const user = requireAdmin(event);
+  const user = await requireStaffAdmin(event);
   if (user.statusCode) return user;
   if (event.httpMethod === "GET") return json(200, { ok: true, success: true, settings: await readWhatsappSettings() });
   if (event.httpMethod === "POST") return json(200, { ok: true, success: true, settings: await writeWhatsappSettings(parseBody(event), user) });

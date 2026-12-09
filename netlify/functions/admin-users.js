@@ -1,16 +1,28 @@
-const { json, requireAdmin } = require("./admin-session");
-
-const users = () => [
-  { id: "admin_chen", username: "admin", name: "Chen Gang", role: "admin", active: true, whatsapp: "", markets: ["All"] },
-  { id: "sales_zheng", username: "zheng", name: "Zheng Guozhi", role: "sales", active: true, whatsapp: "", markets: ["Africa", "Used Cars"] }
-];
-
-exports.handler = async (event) => {
-  const user = requireAdmin(event);
-  if (user.statusCode) return user;
-  if (event.httpMethod === "GET") return json(200, { ok: true, success: true, users: users() });
-  if (["POST", "PATCH", "DELETE"].includes(event.httpMethod)) {
-    return json(200, { ok: true, success: true, users: users(), message: "线上轻量版员工管理暂不支持持久化编辑。" });
+const { requireStaffAdmin, json } = require("./admin-session");
+const accounts = require("../lib/employees");
+exports.handler = async event => {
+  try {
+    const auth = await requireStaffAdmin(event);
+    if (auth.statusCode) return auth;
+    const store = await accounts.directory(event);
+    const path = new URL(event.rawUrl || event.path, "https://localhost").pathname;
+    const route = path.match(/\/(?:sales-users|employees|users|admin-users)(?:\/([^/]+))?\/?$/);
+    if (!route) return json(404, { success: false, error: "员工路径不存在" });
+    const id = route[1];
+    if (event.httpMethod === "GET" && !id) {
+      const { users } = await accounts.snapshot(store);
+      return json(200, { success: true, canEdit: true, users: users.map(accounts.publicUser) });
+    }
+    if ((event.httpMethod === "PATCH" && id) || (event.httpMethod === "POST" && !id)) {
+      let fields;
+      try { fields = JSON.parse(event.body); } catch { return json(400, { success: false, error: "请求格式错误" }); }
+      if (!fields || typeof fields !== "object" || Array.isArray(fields)) return json(400, { success: false, error: "请求格式错误" });
+      const user = await accounts.change(store, id, fields);
+      return json(id ? 200 : 201, { success: true, user });
+    }
+    return json(405, { success: false, error: "不支持该操作" });
+  } catch (error) {
+    const expected = [400, 404, 409].includes(error.statusCode);
+    return json(expected ? error.statusCode : 503, { success: false, error: expected ? error.message : "员工存储暂时不可用，请刷新核实后重试" });
   }
-  return json(405, { ok: false, success: false, message: "Method not allowed" });
 };
