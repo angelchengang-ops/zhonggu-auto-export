@@ -42,6 +42,26 @@ async function identifyMember(code) {
   return result.errcode === 0 ? result.result?.userid || null : null;
 }
 
+async function identifyWebMember(code) {
+  const { appKey, appSecret } = JSON.parse(process.env.ZHONGGU_DINGTALK_INQUIRY_CREDENTIALS);
+  const auth = await post("https://api.dingtalk.com/v1.0/oauth2/userAccessToken", {
+    clientId: appKey, clientSecret: appSecret, code, grantType: "authorization_code"
+  }, AbortSignal.timeout(5000));
+  if (!auth.accessToken) return null;
+  const profile = await fetch("https://api.dingtalk.com/v1.0/contact/users/me", {
+    headers: { "x-acs-dingtalk-access-token": auth.accessToken },
+    signal: AbortSignal.timeout(5000), redirect: "error"
+  });
+  if (!profile.ok) throw Error("DingTalk identity lookup failed");
+  const { unionId } = await profile.json();
+  if (!unionId) return null;
+  const lookup = new URL("https://oapi.dingtalk.com/topapi/user/getbyunionid");
+  lookup.searchParams.set("access_token", await getAccessToken());
+  const member = await post(lookup, { unionid: unionId }, AbortSignal.timeout(5000));
+  if (member.errcode !== 0) throw Error("DingTalk membership lookup failed");
+  return member.result?.userid || null;
+}
+
 async function identifyInboxOwner(code) { return await identifyMember(code) === recipient; }
 
 async function notifyInquiry(lead, token, jobKey) {
@@ -143,4 +163,4 @@ async function notifyAssignment(lead, token, ref, target, origin) {
   if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
   throw Error("通知送达情况待确认");
 }
-module.exports = { notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
+module.exports = { identifyWebMember, notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
