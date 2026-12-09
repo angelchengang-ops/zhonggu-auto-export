@@ -14,6 +14,7 @@ a[hidden]{display:none}a{display:inline-block;border:1px solid #9aabba;border-ra
 <p id="message" role="status">正在核对钉钉身份和询盘归属…</p>
 <dl id="detail"></dl>
 <a id="chat" hidden rel="noreferrer">打开客户 WhatsApp</a>
+<a id="webChat" hidden rel="noreferrer noopener" target="_blank">用网页打开 WhatsApp</a>
 <a id="login" hidden rel="noreferrer">使用钉钉继续</a>
 <button id="retry" hidden>重试</button>
 <script>
@@ -36,11 +37,12 @@ const message = document.getElementById("message");
 const retry = document.getElementById("retry");
 let generation = 0;
 const chat = document.getElementById("chat");
+const webChat = document.getElementById("webChat");
 const login = document.getElementById("login");
 
 function clearPage() {
   generation++;
-  for (const link of [chat, login]) { link.hidden = true; link.removeAttribute("href"); }
+  for (const link of [chat, webChat, login]) { link.hidden = true; link.removeAttribute("href"); }
   detail.replaceChildren();
   retry.hidden = true;
   message.textContent = "正在核对钉钉身份和询盘归属…";
@@ -99,10 +101,11 @@ async function openInquiry() {
     if (turn !== generation) return;
     const number = String(item.whatsapp || "").trim().replace(/[\s().-]/g,"").replace(/^\+/,"");
     if (/^[1-9]\d{6,14}$/.test(number)) {
-      message.textContent = "可以通过 WhatsApp 联系这位客户。";
-      chat.href = "https://wa.me/" + number;
-      chat.hidden = false;
-      location.assign(chat.href);
+      message.textContent = "客户 WhatsApp：+" + number + "。若未自动打开，请点下方按钮，也可以在 WhatsApp 中使用这个号码。";
+      chat.href = "whatsapp://send?phone=" + number;
+      webChat.href = "https://wa.me/" + number;
+      chat.hidden = webChat.hidden = false;
+      try { location.assign(chat.href); } catch { /* The visible link allows a user-initiated launch. */ }
       return;
     }
     message.textContent = "";
