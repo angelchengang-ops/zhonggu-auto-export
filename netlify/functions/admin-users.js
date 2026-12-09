@@ -1,3 +1,4 @@
+const { audit } = require("../lib/crm-audit");
 const { requireStaffAdmin, json } = require("./admin-session");
 const accounts = require("../lib/employees");
 exports.handler = async event => {
@@ -17,7 +18,14 @@ exports.handler = async event => {
       let fields;
       try { fields = JSON.parse(event.body); } catch { return json(400, { success: false, error: "请求格式错误" }); }
       if (!fields || typeof fields !== "object" || Array.isArray(fields)) return json(400, { success: false, error: "请求格式错误" });
-      const user = await accounts.change(store, id, fields);
+      const user = await accounts.change(store, id, fields, async (before, after) => {
+        const changes = {};
+        for (const key of ["name","role","active","markets","whatsapp"]) {
+          if (JSON.stringify(before?.[key]) !== JSON.stringify(after[key])) changes[key] = key === "whatsapp" ? "已更新" : [before?.[key] ?? "",after[key]];
+        }
+        if(fields.password) changes.password = "已设置";
+        await audit(event,auth,id ? "修改员工" : "新增员工",after.username,{changes});
+      });
       return json(id ? 200 : 201, { success: true, user });
     }
     return json(405, { success: false, error: "不支持该操作" });

@@ -59,14 +59,14 @@
           if (data.message === "ZHONGGU_ADMIN_PASSWORD is not configured") {
             throw new Error("后台密码未配置，请检查 Netlify 环境变量。");
           }
+          if(res.status===429) throw new Error("尝试过于频繁，请在 "+(Number(res.headers.get("Retry-After")) || 60)+" 秒后重试。");
+          if(res.status>=500) throw new Error("登录服务暂时不可用，请稍后再试。");
           throw new Error("用户名或密码错误");
         }
         sessionStorage.setItem("zhonggu_admin_user", JSON.stringify(data.user));
         window.location.href = "/admin/index.html";
       } catch (error) {
-        status.textContent = error.message === "后台密码未配置，请检查 Netlify 环境变量。"
-          ? error.message
-          : "用户名或密码错误";
+        status.textContent = error.message || "登录失败，请重试。";
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "登录";

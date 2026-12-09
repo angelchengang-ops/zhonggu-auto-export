@@ -19,24 +19,35 @@ exports.handler = async (event) => {
     return json(500, { ok: false, success: false, message: "ZHONGGU_ADMIN_PASSWORD is not configured" });
   }
 
+  let body;
+  try { body = parseBody(event); } catch { return json(400, {success:false,message:"请求格式错误"}); }
+  const username = String(body?.username || "").trim().slice(0, 64);
+  const password = String(body?.password || "");
+  const security = require("../lib/crm-audit");
+  const { directory, authenticate, publicUser } = require("../lib/employees");
   try {
-    const body = parseBody(event);
-    const username = String(body.username || "").trim();
-    const password = String(body.password || "");
-
-    if (username === "admin" && safeEqual(password, configuredPassword)) {
-      return json(200, { ok: true, success: true, user: ADMIN_USER }, { "Set-Cookie": createSessionCookie() });
+    const store = await security.auditStore(event);
+    const source = security.client(event);
+    const keys = security.loginKeys(username,source.ip);
+    const until = await security.blockedUntil(store, keys);
+    if (until > Date.now()) {
+      return json(429,{success:false,message:"尝试过于频繁，请稍后再试"}, {"Retry-After":String(Math.ceil((until-Date.now())/1000))});
     }
-
-    if (username && username.toLowerCase() !== "admin" && password && password.length <= 256) {
-      const { authenticate, directory, publicUser } = require("../lib/employees");
-      let user;
-      try { user = await authenticate(await directory(event), username, password); }
-      catch { return json(503, { success: false, message: "员工账号服务暂时不可用" }); }
-      if (user) return json(200, { ok: true, success: true, user: publicUser(user) }, { "Set-Cookie": createSessionCookie(user) });
+    let employee;
+    const root = username === "admin" && safeEqual(password,configuredPassword);
+    if (!root && username && username.toLowerCase() !== "admin" && password && password.length <= 256) {
+      employee = await authenticate(await directory(event),username,password);
     }
-    return json(401, { ok: false, success: false, message: "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef" });
+    if (!root && !employee) {
+      await security.failure(store,keys,Date.now());
+      await security.record(store,{username}, "登录失败","",source);
+      return json(401,{success:false,message:"用户名或密码错误"});
+    }
+    const user = root ? {...ADMIN_USER,id:"admin_chen"} : publicUser(employee);
+    const newIp = await security.success(store,keys,username,source.ip);
+    await security.record(store,user,"登录成功","",{...source,newIp});
+    return json(200,{ok:true,success:true,user},{"Set-Cookie":createSessionCookie(employee)});
   } catch {
-    return json(401, { ok: false, success: false, message: "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef" });
+    return json(503,{success:false,message:"登录服务暂时不可用，请稍后再试"});
   }
 };

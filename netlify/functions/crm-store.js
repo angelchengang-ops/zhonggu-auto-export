@@ -362,12 +362,12 @@ const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
   return { recovered: candidates.length, canonicalId: candidates[0].id, duplicateIds };
 };
 
-const updateLead = async (id, patch = {}, user = {}) => {
+const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   const existing = await readLeadsRaw();
   const index = existing.findIndex((item) => item.id === id);
   if (index < 0) return null;
   const current = existing[index];
-  if (user.role === "sales" && current.assignedTo !== user.id) return null;
+  if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return null;
   if (current.is_test) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
   const next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {
@@ -381,7 +381,7 @@ const updateLead = async (id, patch = {}, user = {}) => {
   if (patch.status) next.status = normalizeStatus(patch.status, next.status);
   const noteText = firstValue(patch.note, patch.followUp, patch.follow_up);
   if (noteText) {
-    next.notes = Array.isArray(next.notes) ? next.notes : [];
+    next.notes = Array.isArray(next.notes) ? [...next.notes] : [];
     next.notes.push({ id: leadId("NOTE"), createdAt: nowIso(), authorName: user.name || user.username || "admin", text: noteText });
     next.note = noteText;
     next.lastFollowUpAt = nowIso();
@@ -390,6 +390,7 @@ const updateLead = async (id, patch = {}, user = {}) => {
   next.interestedModel = next.interestedModel || next.vehicle;
   existing[index] = normalizeLead(next);
   await writeLeads(existing);
+  if (onSaved) await onSaved(current, existing[index]);
   return existing[index];
 };
 

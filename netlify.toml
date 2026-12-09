@@ -56,3 +56,6 @@
 [context.production.environment]
   ZHONGGU_GTM_ENABLED = "true"
   ZHONGGU_GTM_CONTAINER_ID = "GTM-TW4CPKSM"
+
+[context.deploy-preview]
+  command = "npm run build && env -i PATH=\"$PATH\" HOME=\"$HOME\" node --test tests/admin-session.test.js tests/employee-accounts.test.js tests/crm-audit.test.js tests/inquiry-repair.test.js"
