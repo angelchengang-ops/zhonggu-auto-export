@@ -367,6 +367,7 @@ const updateLead = async (id, patch = {}, user = {}) => {
   const index = existing.findIndex((item) => item.id === id);
   if (index < 0) return null;
   const current = existing[index];
+  if (user.role === "sales" && current.assignedTo !== user.id) return null;
   if (current.is_test) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
   const next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {

@@ -1,9 +1,9 @@
-const { json, requireAdmin } = require('./admin-session');
+const { json, requireStaffAdmin } = require('./admin-session');
 const { inspectApprovedTestRecovery, restoreApprovedTestIsolation } = require('./crm-store');
 const { BATCH } = require('../../scripts/lib/approved-test-recovery');
 const header = (event, name) => Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
 exports.handler = async event => {
-  const user = requireAdmin(event);
+  const user = await requireStaffAdmin(event);
   if (user.statusCode) return user;
   try {
     if (event.httpMethod === 'GET') return json(200, { ok: true, ...(await inspectApprovedTestRecovery()) });

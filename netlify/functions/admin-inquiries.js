@@ -1,5 +1,5 @@
 const { assignedName, createLead, filterLeads, readLeads, toCsv, updateLead } = require("./crm-store");
-const { json, requireAdmin } = require("./admin-session");
+const { json, requireEmployee } = require("./admin-session");
 
 const parseBody = (event) => {
   const raw = event.body || "";
@@ -34,7 +34,7 @@ const whatsappUrl = (lead) => {
 
 exports.handler = async (event) => {
   try {
-  const user = requireAdmin(event);
+  const user = await requireEmployee(event);
   if (user.statusCode) return user;
 
   const url = new URL(event.rawUrl || `https://zhongguauto.com${event.path || "/api/admin/inquiries"}`);
@@ -42,7 +42,9 @@ exports.handler = async (event) => {
   const parts = partsAfterInquiries(path);
 
   if (event.httpMethod === "GET") {
-    const { items, formsImport } = await readLeads({ syncForms: url.searchParams.get("is_test") !== "true" });
+    const result = await readLeads({ syncForms: user.role === "admin" && url.searchParams.get("is_test") !== "true" });
+    const items = user.role === "admin" ? result.items : result.items.filter(item => item.assignedTo === user.id && !item.is_test);
+    const formsImport = user.role === "admin" ? result.formsImport : undefined;
     const filtered = filterLeads(items, url.searchParams);
     if (path.endsWith("/export.csv")) return csvResponse(toCsv(filtered.filter(item => !item.is_test)));
     if (parts.length && parts[0] !== "export.csv") {
@@ -54,6 +56,16 @@ exports.handler = async (event) => {
     return json(200, { ok: true, success: true, inquiries: filtered, items: filtered, total: filtered.length, formsImport });
   }
 
+  if (user.role === "sales") {
+    const action = parts[1];
+    if (!parts[0] || !["POST","PATCH"].includes(event.httpMethod) || !["note","status","contact-email","contact-whatsapp"].includes(action)) {
+      return json(403, { success: false, message: "销售仅可跟进已分配的询盘" });
+    }
+    if (action === "contact-email") {
+      const { items } = await readLeads({syncForms:false});
+      if (!items.some(item => item.id === parts[0] && item.assignedTo === user.id && !item.is_test)) return json(404, {success:false,message:"Inquiry not found"});
+    }
+  }
   if (event.httpMethod === "POST" && parts.length === 0) {
     const body = parseBody(event);
     if (body.is_test || body.isTest || body.test_id || body.testId) return json(403, { ok: false, error: "Use the authenticated isolated test channel" });

@@ -36,14 +36,15 @@ const safeEqual = (left, right) => {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 };
 
-const createSessionToken = () => {
+const createSessionToken = (user) => {
   const secret = process.env.ZHONGGU_ADMIN_PASSWORD || "";
   const expiresAt = Date.now() + MAX_AGE_SECONDS * 1000;
-  const payload = `admin.${expiresAt}`;
+  const identity = user ? `staff:${user.id}:${user.version || "initial"}` : "admin";
+  const payload = `${identity}.${expiresAt}`;
   return `${payload}.${sign(payload, secret)}`;
 };
 
-const createSessionCookie = () => `${COOKIE_NAME}=${encodeURIComponent(createSessionToken())}; Path=/; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax; Secure`;
+const createSessionCookie = (user) => `${COOKIE_NAME}=${encodeURIComponent(createSessionToken(user))}; Path=/; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax; Secure`;
 const clearSessionCookie = () => `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`;
 
 const authExpiredResponse = () => json(401, {
@@ -79,8 +80,30 @@ const requireAdmin = (event = {}) => {
   return user || authExpiredResponse();
 };
 
+async function currentUser(event) {
+  const root = getAdminUser(event);
+  if (root) return { ...root, id: "admin_chen" };
+  const token = parseCookies(getHeader(event.headers, "cookie"))[COOKIE_NAME] || "";
+  const parts = token.split(".");
+  const secret = process.env.ZHONGGU_ADMIN_PASSWORD;
+  if (!secret || parts.length !== 3 || !parts[0].startsWith("staff:") || !/^\d+$/.test(parts[1]) || Number(parts[1]) <= Date.now()) return null;
+  if (!safeEqual(sign(parts[0] + "." + parts[1], secret), parts[2])) return null;
+  const [, id, version] = parts[0].split(":");
+  const { directory, snapshot, publicUser } = require("../lib/employees");
+  const { users } = await snapshot(await directory(event));
+  const employee = users.find(u => u.id === id && u.active && (u.version || "initial") === version);
+  return employee ? publicUser(employee) : null;
+}
+async function requireEmployee(event) {
+  return await currentUser(event) || authExpiredResponse();
+}
+async function requireStaffAdmin(event) {
+  const user = await requireEmployee(event);
+  if (user.statusCode || user.role === "admin") return user;
+  return json(403, { success: false, error: "需要管理员权限" });
+}
 const handler = async (event) => {
-  const user = getAdminUser(event);
+  const user = await currentUser(event);
   if (!user) return authExpiredResponse();
   return json(200, { ok: true, success: true, user });
 };
@@ -94,6 +117,8 @@ module.exports = {
   getAdminUser,
   json,
   requireAdmin,
+  requireEmployee,
+  requireStaffAdmin,
   safeEqual,
   handler
 };

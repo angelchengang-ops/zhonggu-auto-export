@@ -56,3 +56,9 @@
 [context.production.environment]
   ZHONGGU_GTM_ENABLED = "true"
   ZHONGGU_GTM_CONTAINER_ID = "GTM-TW4CPKSM"
+
+[context.deploy-preview]
+  command = "npm run build && npm test && npm run check:site"
+
+[context.deploy-preview.environment]
+  NODE_VERSION = "24"

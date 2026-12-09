@@ -1,8 +1,8 @@
 const { filterLeads, readLeads, toCsv } = require("./crm-store");
-const { requireAdmin } = require("./admin-session");
+const { requireStaffAdmin } = require("./admin-session");
 
 exports.handler = async (event) => {
-  const user = requireAdmin(event);
+  const user = await requireStaffAdmin(event);
   if (user.statusCode) return user;
   const url = new URL(event.rawUrl || `https://zhongguauto.com${event.path || "/api/admin/inquiries/export.csv"}`);
   const { items } = await readLeads({ syncForms: true });
