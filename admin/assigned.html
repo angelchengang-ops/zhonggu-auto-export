@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>分配给我的询盘</title>
+<style>
+body{font:16px/1.6 system-ui;color:#15283c;max-width:640px;margin:28px auto;padding:16px}
+dt{color:#536677;font-size:14px}dd{margin:0 0 12px;overflow-wrap:anywhere}
+a[hidden]{display:none}a{display:inline-block;border:1px solid #9aabba;border-radius:6px;color:#15354f;text-decoration:none}a,button{padding:10px 16px;cursor:pointer}
+</style>
+<h1>分配给我的询盘</h1>
+<p id="message" role="status">正在核对钉钉身份和询盘归属…</p>
+<dl id="detail"></dl>
+<button id="chat" hidden>打开 WhatsApp 客户端</button>
+<button id="copy" hidden>复制 WhatsApp 号码</button>
+<iframe id="launcher" hidden title="启动 WhatsApp" referrerpolicy="no-referrer"></iframe>
+<a id="webChat" hidden rel="noreferrer noopener" target="_blank">用网页打开 WhatsApp</a>
+<a id="login" hidden rel="noreferrer">使用钉钉继续</a>
+<button id="retry" hidden>重试</button>
+<script>
+const params = new URLSearchParams(location.search);
+const callback = params.has("authCode") || params.has("code") || params.has("error");
+const pendingKey = "ding-assignment-login";
+let ref = params.get("ref"), authCode;
+if (callback) {
+  let pending;
+  try { pending = JSON.parse(sessionStorage.getItem(pendingKey)); } catch {}
+  sessionStorage.removeItem(pendingKey);
+  if (pending && pending.state === params.get("state") && Date.now() < pending.expires) {
+    ref = pending.ref;
+    authCode = params.get("authCode") || params.get("code");
+  }
+  history.replaceState(null, "", location.pathname + (ref ? "?ref=" + encodeURIComponent(ref) : ""));
+}
+const detail = document.getElementById("detail");
+const message = document.getElementById("message");
+const retry = document.getElementById("retry");
+let generation = 0;
+const chat = document.getElementById("chat");
+const copy = document.getElementById("copy");
+const launcher = document.getElementById("launcher");
+let contactNumber = "";
+chat.onclick = () => {
+  if (contactNumber) launcher.src = "whatsapp://send?phone=" + contactNumber;
+};
+copy.onclick = async () => {
+  if (!contactNumber) return;
+  const turn = generation;
+  try {
+    await navigator.clipboard.writeText("+" + contactNumber);
+    if (turn === generation) message.textContent = "号码已复制，请在 WhatsApp 中粘贴。";
+  } catch {
+    if (turn === generation) message.textContent = "请手动复制号码：+" + contactNumber;
+  }
+};
+const webChat = document.getElementById("webChat");
+const login = document.getElementById("login");
+
+function clearPage() {
+  generation++;
+  contactNumber = "";
+  chat.hidden = copy.hidden = true;
+  launcher.removeAttribute("src");
+  for (const link of [webChat, login]) { link.hidden = true; link.removeAttribute("href"); }
+  detail.replaceChildren();
+  retry.hidden = true;
+  message.textContent = "正在核对钉钉身份和询盘归属…";
+}
+
+function prepareLogin() {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2,"0")).join("");
+  sessionStorage.setItem(pendingKey, JSON.stringify({state, ref, expires:Date.now() + 600000}));
+  const url = new URL("https://login.dingtalk.com/oauth2/auth");
+  url.search = new URLSearchParams({
+    client_id:"dingvztg14glyl3pbnxw", response_type:"code", scope:"openid",
+    redirect_uri:location.origin + location.pathname, state, prompt:"consent"
+  });
+  login.href = url.href;
+  login.hidden = false;
+  return url.href;
+}
+
+async function openInquiry() {
+  clearPage();
+  const turn = generation;
+  if (!/^[a-f0-9]{64}$/.test(ref || "")) {
+    message.textContent = "卡片链接不完整，请从钉钉工作通知重新打开。";
+    return;
+  }
+  if (!/DingTalk/i.test(navigator.userAgent)) {
+    message.textContent = "请在钉钉内打开这条工作通知。";
+    return;
+  }
+  try {
+    if (!authCode) {
+      const destination = prepareLogin();
+      message.textContent = "请使用当前钉钉账号查看分配给你的询盘。";
+      if (!callback && !/iPhone|iPad|iPod/i.test(navigator.userAgent)) location.replace(destination);
+      return;
+    }
+    const code = authCode;
+    authCode = null;
+    if (turn !== generation) return;
+    const response = await fetch("/api/dingtalk/inbox", {
+      method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({code, ref, assignment:true, login:"web"})
+    });
+    if (turn !== generation) return;
+    if (response.status === 403 || response.status === 404) {
+      message.textContent = "此询盘已改派或当前钉钉账号无权查看。";
+      return;
+    }
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      if (result.error === "IDENTITY_UNAVAILABLE") throw Error("CRM-IDENTITY");
+      if (result.error === "STORAGE_UNAVAILABLE") throw Error("CRM-READ");
+      throw Error("CRM-HTTP-" + response.status);
+    }
+    const {item} = await response.json();
+    if (turn !== generation) return;
+    const number = String(item.whatsapp || "").trim().replace(/[\s().-]/g,"").replace(/^\+/,"");
+    message.textContent = "";
+    if (/^[1-9]\d{6,14}$/.test(number)) {
+      contactNumber = number;
+      message.textContent = "客户 WhatsApp：+" + number + "。如果客户端没有打开，可以复制号码或使用网页版。";
+      webChat.href = "https://wa.me/" + number;
+      chat.hidden = copy.hidden = webChat.hidden = false;
+      chat.onclick();
+    }
+    for (const [key,label] of Object.entries({id:"询盘编号",name:"客户",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",email:"邮箱"})) {
+      if (!item[key]) continue;
+      const term = document.createElement("dt"), value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = item[key];
+      detail.append(term,value);
+    }
+  } catch (error) {
+    if (turn !== generation) return;
+    const tag = /^(DT-(SDK|AUTH(-[-\d]+)?|TIMEOUT|CODE|BRIDGE)|CRM-(IDENTITY|READ|HTTP-\d{3}))$/.test(error.message) ? error.message : "CRM-NETWORK";
+    const label = tag.startsWith("DT-") ? "钉钉客户端未能完成免登" :
+      tag === "CRM-READ" ? "已验证钉钉身份，暂时读不到询盘" :
+      tag === "CRM-IDENTITY" ? "网站暂时无法向钉钉核实身份" : "询盘服务暂时无法连接";
+    message.textContent = label + "（" + tag + "）。请重试。";
+    retry.textContent = "重试";
+    retry.hidden = false;
+  }
+}
+retry.onclick = () => { try { location.assign(prepareLogin()); } catch { message.textContent = "无法启动钉钉验证，请重新打开工作通知。"; } };
+addEventListener("pageshow", openInquiry);
+addEventListener("pagehide", clearPage);
+document.addEventListener("visibilitychange", () => { if (document.hidden) clearPage(); else if (callback && !authCode) { message.textContent = "请重新验证后查看当前询盘。"; retry.textContent = "使用钉钉继续"; retry.hidden = false; } });
+</script>
+</html>

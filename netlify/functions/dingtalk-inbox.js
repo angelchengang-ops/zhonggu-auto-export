@@ -1,5 +1,5 @@
 const { readLeads } = require("./crm-store");
-const { identifyInboxOwner } = require("../lib/dingtalk-inquiry");
+const { identifyMember } = require("../lib/dingtalk-inquiry");
 const { openStore } = require("../lib/dingtalk-outbox");
 const { keyPattern, listInbox, readInquiry } = require("../lib/dingtalk-inbox");
 
@@ -35,7 +35,7 @@ async function enrichLegacySourcing(items, readCrm) {
   }
 }
 
-function createHandler(identify = identifyInboxOwner, getStore = openStore, readCrm = readLeads) {
+function createHandler(identify = identifyMember, getStore = openStore, readCrm = readLeads) {
   return async event => {
     if (event.httpMethod !== "POST") return respond(405, { error: "METHOD_NOT_ALLOWED" });
     if (!event.body || event.body.length > 2048) return respond(400, { error: "INVALID_REQUEST" });
@@ -65,7 +65,9 @@ function createHandler(identify = identifyInboxOwner, getStore = openStore, read
 
     let owner;
     try {
-      owner = await identify(code);
+      owner = input.assignment === true && input.login === "web"
+        ? await require("../lib/dingtalk-inquiry").identifyWebMember(code)
+        : await identify(code);
     } catch {
       console.error("[dingtalk-inbox] DingTalk identity service unavailable");
       return respond(503, { error: "IDENTITY_UNAVAILABLE" });
@@ -76,7 +78,49 @@ function createHandler(identify = identifyInboxOwner, getStore = openStore, read
     }
 
     try {
+      if (input.assignment === true) {
+        if (!ref) return respond(400, { error: "INVALID_REFERENCE" });
+        const accounts = require("../lib/employees");
+        const { users } = await accounts.snapshot(await accounts.directory(event));
+        const employee = users.find(user => user.active && user.dingUserId === owner);
+        const { openAssignmentStore } = require("../lib/dingtalk-outbox");
+        const assignments = await openAssignmentStore(event);
+        const binding = await assignments.get("assignments/" + ref, { type: "json", consistency: "strong" });
+        if (!employee || !binding || binding.staff !== employee.id || binding.recipient !== owner) {
+          return respond(403, { error: "ACCESS_DENIED" });
+        }
+        const { items } = await readCrm({ syncForms: false });
+        const lead = items.find(item => item.id === binding.leadId);
+        const { matches } = require("../lib/crm-assignment");
+        const { audit } = require("../lib/crm-audit");
+        if (!matches(lead, binding)) {
+          await audit(event, employee, "改派后打开旧卡片", binding.leadId);
+          return respond(403, { error: "ACCESS_DENIED" });
+        }
+        await audit(event, employee, "从钉钉打开分配询盘", lead.id);
+        const { id, name, country, vehicle, quantity, message, whatsapp, email } = lead;
+        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, email } });
+      }
       const store = await getStore(event);
+      if(owner!==true && owner!=="manager2141"){
+        const accounts=require("../lib/employees");
+        const {users}=await accounts.snapshot(await accounts.directory(event));
+        const employee=users.find(u=>u.active && u.dingUserId===owner);
+        if(!employee)return respond(403,{error:"ACCESS_DENIED"});
+        const {items}=await readCrm({syncForms:false});
+        const {refFor}=require("../lib/crm-assignment");
+        const visible=items.filter(l=>!l.is_test && l.assignedTo===employee.id && l.assignmentVersion);
+        const toItem=l=>Object.fromEntries(["id","name","vehicle","country","message","email","whatsapp","replyChannel","sourceEntry","listingUrl","destinationPort","pushedAt"].map(k=>[k,k==="pushedAt"?l.updatedAt:l[k]]));
+        if(ref){
+          const lead=visible.find(l=>refFor(l)===ref);
+          if(!lead)return respond(404,{error:"INQUIRY_NOT_FOUND"});
+          await require("../lib/crm-audit").audit(event,employee,"从钉钉打开分配询盘",lead.id);
+          return respond(200,{item:toItem(lead)});
+        }
+        const page=visible.map(l=>({key:"inbox/"+String(Date.parse(l.updatedAt)).padStart(13,"0")+"/"+refFor(l),lead:l}))
+          .filter(row=>!before || row.key<before).sort((a,b)=>b.key.localeCompare(a.key));
+        return respond(200,{items:page.slice(0,20).map(row=>toItem(row.lead)),next:page.length>20?page[19].key:null});
+      }
       if (ref) {
         const item = await readInquiry(store, ref);
         console.info("[dingtalk-inbox] Owner inquiry detail", { found: Boolean(item) });

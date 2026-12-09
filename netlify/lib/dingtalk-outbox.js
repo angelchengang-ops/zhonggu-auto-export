@@ -7,11 +7,7 @@ const backoff = [5, 15, 60, 240];
 const terminal = new Set(["delivered", "failed", "uncertain"]);
 
 async function openStore(event) {
-  const { getStore, connectLambda } = await import("netlify-notification-blobs");
-  // Lambda compatibility supplies a fresh context per invocation.
-  if (event?.blobs && !globalThis.netlifyBlobsContext) connectLambda(event);
-  // Atomic conditional writes arbitrate claims even if a cached read sees an old version.
-  return getStore("zhonggu-dingtalk-outbox");
+  return require("./employees").directory(event || {}, "zhonggu-dingtalk-outbox");
 }
 
 function createOutbox(store, transport = ding, now = Date.now) {
@@ -28,7 +24,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
   }
   function failedAttempt(job, reason) {
     if (job.attempts > backoff.length) return finish(job, "failed", reason);
-    return { ...job, state: "queued", taskId: null, due: now() + backoff[job.attempts - 1] * minute };
+    return { ...job, state: "queued", reason, taskId: null, due: now() + backoff[job.attempts - 1] * minute };
   }
 
   async function clearPending(key, job) {
@@ -57,7 +53,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
       } else {
         let result = "pending";
         try {
-          result = await transport.deliveryResult(await transport.getAccessToken(), job.taskId);
+          result = await transport.deliveryResult(await transport.getAccessToken(), job.taskId, job.assignment?.recipient);
         } catch { /* Leave the accepted attempt intact until it can be checked. */ }
         if (result === "delivered") next = finish(job, "delivered", result);
         else if (result === "failed") next = failedAttempt(job, result);
@@ -80,8 +76,10 @@ function createOutbox(store, transport = ding, now = Date.now) {
       }
       if (token) {
         try {
-          const outcome = await transport.notifyInquiry(sending.lead, token, key);
-          next = outcome.rejected
+          const binding=sending.assignment;
+          const current = !binding || await require("./crm-assignment").isCurrent(sending.lead.id,binding);
+          const outcome = !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin) : await transport.notifyInquiry(sending.lead, token, key);
+          next = outcome.obsolete ? finish(sending,"failed","assignment changed") : outcome.rejected
             ? failedAttempt(sending, "rejected")
             : { ...sending, state: "accepted", taskId: outcome.taskId, acceptedAt: now(), due: now() + minute };
         } catch {
@@ -99,8 +97,8 @@ function createOutbox(store, transport = ding, now = Date.now) {
     }
   }
 
-  async function enqueue(lead) {
-    const identity = lead.submissionId
+  async function enqueue(lead, assignment) {
+    const identity = assignment ? ["assignment",lead.id,assignment.version] : lead.submissionId
       ? [lead.submissionId, lead.whatsapp, lead.email, lead.replyChannel, lead.name]
       : [lead.id];
     const key = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
@@ -108,7 +106,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
     // Write the index first so an interrupted invocation cannot leave an unindexed job.
     await store.setJSON("pending/" + key, { createdAt: now() }, { onlyIfNew: true });
     const job = {
-      state: "queued", attempts: 0, due: now(), archiveDelivery: true, lead: {
+      state: "queued", attempts: 0, due: now(), archiveDelivery: !assignment, ...(assignment && {assignment}), lead: assignment ? {id:lead.id, country:lead.country,vehicle:lead.vehicle} : {
         id: lead.id, name: String(lead.name || "").slice(0, 100), country: String(lead.country || "").slice(0, 80),
         vehicle: String(lead.vehicle || "").slice(0, 150), message: String(lead.message || "").slice(0, 500),
         whatsapp: lead.whatsapp, email: lead.email, replyChannel: lead.replyChannel,
@@ -117,8 +115,10 @@ function createOutbox(store, transport = ding, now = Date.now) {
         } : {})
       }
     };
+    if(assignment) await store.setJSON("assignments/"+key,{leadId:lead.id,...assignment},{onlyIfNew:true});
     const written = await store.setJSON(name, job, { onlyIfNew: true });
     await process(key, written.modified && written.etag ? { data: job, etag: written.etag } : undefined);
+    return key;
   }
 
   async function sweep() {
@@ -142,15 +142,23 @@ function createOutbox(store, transport = ding, now = Date.now) {
     return { checked, errors };
   }
 
-  return { enqueue, sweep };
+  return { enqueue, sweep, process };
 }
 
 async function queueInquiry(lead, event) {
   return createOutbox(await openStore(event)).enqueue(lead);
 }
 
+async function openAssignmentStore(event = {}) {
+  const host = new URL(event.rawUrl || "https://zhongguauto.com").hostname;
+  const match = /^deploy-preview-(\d+)--zhonggu-auto-export\.netlify\.app$/.exec(host);
+  const name = "zhonggu-assignment-notices" + (match ? "-preview-"+match[1] : "");
+  return require("./employees").directory(event,name);
+}
 async function runOutbox(event) {
-  return createOutbox(await openStore(event)).sweep();
+  const [owner,staff]=await Promise.all([openStore(event),openAssignmentStore(event)]);
+  const [a,b]=await Promise.all([createOutbox(owner).sweep(),createOutbox(staff).sweep()]);
+  return {checked:a.checked+b.checked,errors:a.errors+b.errors};
 }
 
-module.exports = { createOutbox, openStore, queueInquiry, runOutbox };
+module.exports = { createOutbox, openStore, openAssignmentStore, queueInquiry, runOutbox };

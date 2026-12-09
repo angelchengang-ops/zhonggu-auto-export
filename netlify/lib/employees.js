@@ -7,8 +7,8 @@ const defaults = [
   { id: "sales_zheng", username: "zheng", name: "Zheng Guozhi", role: "sales", active: true, whatsapp: "", markets: ["Africa", "Used Cars"] }
 ];
 function fail(statusCode, message) { throw Object.assign(new Error(message), { statusCode }); }
-function publicUser({ id, username, name, role, active, whatsapp, markets }) {
-  return { id, username, name, role, active, whatsapp, markets };
+function publicUser({ id, username, name, role, active, whatsapp, markets, dingUserId }) {
+  return { id, username, name, role, active, whatsapp, markets, dingUserId };
 }
 async function directory(event, name = "zhonggu-staff") {
   const { connectLambda, getStore } = await import("netlify-notification-blobs");
@@ -38,9 +38,11 @@ async function change(store, id, input, onSaved) {
   if (previous && input.username !== undefined && input.username !== username) fail(400, "用户名不能修改");
   const user = { ...previous, id: previous?.id || crypto.randomUUID(), username,
     name: text(input.name ?? previous?.name, 100), role: input.role ?? previous?.role ?? "sales",
+    dingUserId: text(input.dingUserId ?? previous?.dingUserId ?? "", 128),
     whatsapp: text(input.whatsapp ?? previous?.whatsapp ?? "", 60),
     active: input.active ?? previous?.active ?? true, markets: input.markets ?? previous?.markets ?? [] };
   if (!user.name || !["sales","supervisor","admin"].includes(user.role) || typeof user.active !== "boolean" || !Array.isArray(user.markets) || user.markets.length > 50) fail(400, "请检查姓名、角色、市场和启用状态");
+  if (user.dingUserId && (!/^[a-zA-Z0-9._-]+$/.test(user.dingUserId) || users.some(u=>u.id!==id && u.dingUserId===user.dingUserId) || (user.dingUserId==="manager2141" && username!=="admin"))) fail(400,"钉钉员工 UserID 格式错误或已经绑定");
   user.markets = [...new Set(user.markets.map(v => text(v, 100)).filter(Boolean))];
   if (username === "admin" && (!user.active || user.role !== "admin" || input.password)) fail(400, "主管理员的登录凭据、角色和启用状态由系统维护");
   if (!previous || input.password) {

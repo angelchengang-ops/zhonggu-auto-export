@@ -211,6 +211,7 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     destinationPort,
     message: firstValue(body.message, body.requirements, body.remark, body.comments),
     status: isClick ? "whatsapp_click" : normalizeStatus(body.status, "new"),
+    assignmentVersion: clean(body.assignmentVersion),
     assignedTo: isTest ? "" : normalizeAssignedTo(firstValue(body.assignedTo, body.assigned_to, body.owner, body.salesId, body.sales_id)),
     assignedName: isTest ? "unassigned" : assignedName(firstValue(body.assignedTo, body.assigned_to, body.owner, body.salesId, body.sales_id)),
     notes,
@@ -316,6 +317,7 @@ const readLeads = async (options = {}) => {
 
 const createLead = async (body, event = {}, options = {}) => {
   const lead = normalizeLead(body, event, options);
+  lead.assignmentVersion = options.kind==="manual" && lead.assignedTo ? crypto.randomUUID() : "";
   const existing = await readLeadsRaw();
   if (lead.is_test && lead.test_id) {
     const duplicate = existing.find((item) => item.is_test && item.test_id === lead.test_id);
@@ -375,6 +377,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   });
   if (Object.prototype.hasOwnProperty.call(patch, "assignedTo")) {
     next.assignedTo = normalizeAssignedTo(patch.assignedTo);
+    if (current.assignedTo !== next.assignedTo) next.assignmentVersion = crypto.randomUUID();
     next.assignedName = assignedName(next.assignedTo);
     if (next.assignedTo && next.status === "new") next.status = "assigned";
   }
