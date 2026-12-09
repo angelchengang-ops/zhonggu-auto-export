@@ -42,17 +42,18 @@ const chat = document.getElementById("chat");
 const copy = document.getElementById("copy");
 const launcher = document.getElementById("launcher");
 let contactNumber = "";
+let originalNumber = "";
 chat.onclick = () => {
   if (contactNumber) launcher.src = "whatsapp://send?phone=" + contactNumber;
 };
 copy.onclick = async () => {
-  if (!contactNumber) return;
+  if (!originalNumber) return;
   const turn = generation;
   try {
-    await navigator.clipboard.writeText("+" + contactNumber);
+    await navigator.clipboard.writeText(originalNumber);
     if (turn === generation) message.textContent = "号码已复制，请在 WhatsApp 中粘贴。";
   } catch {
-    if (turn === generation) message.textContent = "请手动复制号码：+" + contactNumber;
+    if (turn === generation) message.textContent = "请手动复制号码：" + originalNumber;
   }
 };
 const webChat = document.getElementById("webChat");
@@ -60,7 +61,7 @@ const login = document.getElementById("login");
 
 function clearPage() {
   generation++;
-  contactNumber = "";
+  contactNumber = originalNumber = "";
   chat.hidden = copy.hidden = true;
   launcher.removeAttribute("src");
   for (const link of [webChat, login]) { link.hidden = true; link.removeAttribute("href"); }
@@ -120,14 +121,24 @@ async function openInquiry() {
     }
     const {item} = await response.json();
     if (turn !== generation) return;
-    const number = String(item.whatsapp || "").trim().replace(/[\s().-]/g,"").replace(/^\+/,"");
+    const phone = item.phone;
     message.textContent = "";
-    if (/^[1-9]\d{6,14}$/.test(number)) {
-      contactNumber = number;
-      message.textContent = "客户 WhatsApp：+" + number + "。如果客户端没有打开，可以复制号码或使用网页版。";
-      webChat.href = "https://wa.me/" + number;
-      chat.hidden = copy.hidden = webChat.hidden = false;
-      chat.onclick();
+    if (phone) {
+      originalNumber = phone.raw;
+      copy.hidden = false;
+      copy.textContent = "复制原号码";
+      message.textContent = "客户填写的 WhatsApp：" + phone.raw;
+      const target = phone.direct || phone.suggested;
+      if (target) {
+        contactNumber = target.slice(1);
+        chat.hidden = webChat.hidden = false;
+        webChat.href = "https://wa.me/" + contactNumber;
+        chat.textContent = phone.direct ? "打开 WhatsApp 客户端" : "用 +" + phone.callingCode + " 打开 WhatsApp";
+        if (phone.direct) chat.onclick();
+        else message.textContent += "。建议号码：" + target + "。请核对后再打开。";
+      } else {
+        message.textContent += "。请核对国际区号后联系客户。";
+      }
     }
     for (const [key,label] of Object.entries({id:"询盘编号",name:"客户",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",email:"邮箱"})) {
       if (!item[key]) continue;
