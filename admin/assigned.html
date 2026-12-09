@@ -14,9 +14,21 @@ button{padding:10px 16px;cursor:pointer}
 <p id="message" role="status">正在核对钉钉身份和询盘归属…</p>
 <dl id="detail"></dl>
 <button id="retry" hidden>重试</button>
-<script src="/admin/vendor/dingtalk-3.1.0.js"></script>
 <script>
-const ref = new URLSearchParams(location.search).get("ref");
+const params = new URLSearchParams(location.search);
+const callback = params.has("authCode") || params.has("code") || params.has("error");
+const pendingKey = "ding-assignment-login";
+let ref = params.get("ref"), authCode;
+if (callback) {
+  let pending;
+  try { pending = JSON.parse(sessionStorage.getItem(pendingKey)); } catch {}
+  sessionStorage.removeItem(pendingKey);
+  if (pending && pending.state === params.get("state") && Date.now() < pending.expires) {
+    ref = pending.ref;
+    authCode = params.get("authCode") || params.get("code");
+  }
+  history.replaceState(null, "", location.pathname + (ref ? "?ref=" + encodeURIComponent(ref) : ""));
+}
 const detail = document.getElementById("detail");
 const message = document.getElementById("message");
 const retry = document.getElementById("retry");
@@ -30,36 +42,15 @@ function clearPage() {
   message.textContent = "正在核对钉钉身份和询盘归属…";
 }
 
-function employeeCode() {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error("DT-TIMEOUT")), 15000);
-    function fail(label) {
-      clearTimeout(timer);
-      reject(Error(label));
-    }
-    const sdk = window.dd;
-    if (!sdk) return fail("DT-SDK");
-    function success(result) {
-      if (!result || !result.code) return fail("DT-CODE");
-      clearTimeout(timer);
-      resolve(result.code);
-    }
-    function denied(error) {
-      const raw = String(error?.errCode ?? error?.errorCode ?? error?.error ?? "");
-      fail("DT-AUTH" + (/^-?\d{1,12}$/.test(raw) ? "-" + raw : ""));
-    }
-    const corpId = "ding402565cf6caa5419ee0f45d8e4f7c288";
-    sdk.ready(() => {
-      try {
-        if (typeof sdk.requestAuthCode === "function") {
-          const request = sdk.requestAuthCode({clientId:"dingvztg14glyl3pbnxw", corpId, success, fail:denied});
-          if (request && typeof request.then === "function") request.then(result => { if (result?.code) success(result); }, denied);
-        } else {
-          sdk.runtime.permission.requestAuthCode({corpId, onSuccess:success, onFail:denied});
-        }
-      } catch { fail("DT-BRIDGE"); }
-    });
+function startLogin() {
+  const state = crypto.randomUUID();
+  sessionStorage.setItem(pendingKey, JSON.stringify({state, ref, expires:Date.now() + 600000}));
+  const url = new URL("https://login.dingtalk.com/oauth2/auth");
+  url.search = new URLSearchParams({
+    client_id:"dingvztg14glyl3pbnxw", response_type:"code", scope:"openid",
+    redirect_uri:location.origin + location.pathname, state, prompt:"consent"
   });
+  location.replace(url.href);
 }
 
 async function openInquiry() {
@@ -74,11 +65,21 @@ async function openInquiry() {
     return;
   }
   try {
-    const code = await employeeCode();
+    if (!authCode) {
+      if (!callback) startLogin();
+      else {
+        message.textContent = "请使用当前钉钉账号重新验证身份。";
+        retry.textContent = "使用钉钉继续";
+        retry.hidden = false;
+      }
+      return;
+    }
+    const code = authCode;
+    authCode = null;
     if (turn !== generation) return;
     const response = await fetch("/api/dingtalk/inbox", {
       method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({code, ref, assignment:true})
+      body: JSON.stringify({code, ref, assignment:true, login:"web"})
     });
     if (turn !== generation) return;
     if (response.status === 403 || response.status === 404) {
@@ -123,9 +124,9 @@ async function openInquiry() {
     retry.hidden = false;
   }
 }
-retry.onclick = () => { openedChat = false; openInquiry(); };
+retry.onclick = () => { openedChat = false; startLogin(); };
 addEventListener("pageshow", openInquiry);
 addEventListener("pagehide", clearPage);
-document.addEventListener("visibilitychange", () => document.hidden ? clearPage() : openInquiry());
+document.addEventListener("visibilitychange", () => { if (document.hidden) clearPage(); else if (callback && !authCode) { message.textContent = "请重新验证后查看当前询盘。"; retry.textContent = "使用钉钉继续"; retry.hidden = false; } });
 </script>
 </html>
