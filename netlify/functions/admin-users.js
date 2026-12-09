@@ -8,9 +8,9 @@ const users = () => [
 exports.handler = async (event) => {
   const user = requireAdmin(event);
   if (user.statusCode) return user;
-  if (event.httpMethod === "GET") return json(200, { ok: true, success: true, users: users() });
+  if (event.httpMethod === "GET") return json(200, { ok: true, success: true, canEdit: false, users: users() });
   if (["POST", "PATCH", "DELETE"].includes(event.httpMethod)) {
-    return json(200, { ok: true, success: true, users: users(), message: "线上轻量版员工管理暂不支持持久化编辑。" });
+    return json(405, { ok: false, success: false, error: "线上轻量版员工管理暂不支持持久化编辑。" });
   }
   return json(405, { ok: false, success: false, message: "Method not allowed" });
 };
