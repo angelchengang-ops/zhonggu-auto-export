@@ -48,7 +48,8 @@
     const item = (label, value) => `<article class="stat"><small>${esc(label)}</small><strong>${esc(value ?? 0)}</strong></article>`;
     const card = (entry) => `<a class="card" href="${esc(entry.href)}"><h2>${esc(entry.title)}</h2><p>${esc(entry.description)}</p><span class="go">进入</span></a>`;
     const status = document.getElementById("status");
-    const adminCards = [
+    const logCard = {title:"操作日志",description:"查看工作记录、询盘变更和待跟进客户。",href:"/admin/audit.html"};
+    const adminCards = [logCard,
       { title:"每日CRM报告", description:"查看过去24小时新增线索、未分配客户、超时跟进和来源分布。", href:"/admin/daily-report.html" },
       { title:"询盘管理", description:"查看、筛选、分配、备注、导出官网询盘。", href:"/admin/inquiries.html" },
       { title:"员工管理", description:"维护管理员和业务员账号、角色、WhatsApp 和负责市场。", href:"/admin/sales-users.html" },
@@ -58,7 +59,7 @@
       { title:"二手车媒体管理", description:"维护二手车多图片、多视频和封面图。", href:"/admin/used-car-media.html" },
       { title:"网站首页预览", description:"打开当前本地官网首页。", href:"/" }
     ];
-    const salesCards = [
+    const salesCards = [logCard,
       { title:"我的线索", description:"查看分配给我的客户，联系客户并填写跟进记录。", href:"/admin/inquiries.html" },
       { title:"今日待跟进", description:"查看今天需要联系或二次跟进的客户。", href:"/admin/inquiries.html?due=today" },
       { title:"跟进记录", description:"查看我自己的客户沟通和状态记录。", href:"/admin/inquiries.html?view=records" }
@@ -101,6 +102,10 @@
         if (!res.ok || data.success === false || data.ok === false) throw new Error(data.error || data.message || "当前线上后台为轻量版，暂无可加载数据。");
         s = { ...s, ...(data.stats || {}) };
         status.textContent = "";
+        if(user.role==="admin") {
+          const alerts=await fetch("/api/admin/audit?alerts=1",{cache:"no-store"});
+          if(alerts.ok){ const info=await alerts.json(); if(info.newIps) status.textContent="今天有 "+info.newIps+" 次新 IP 登录，请在操作日志中核实。"; }
+        }
       } catch (error) {
         status.textContent = "当前线上后台为轻量版，暂无可加载数据。";
       }

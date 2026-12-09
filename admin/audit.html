@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>操作日志 | 中谷后台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182738;font:15px/1.55 system-ui,sans-serif}main{max-width:1100px;margin:30px auto;padding:0 16px}a{color:#135c84}section{background:white;border:1px solid #d9e2e9;border-radius:10px;margin:16px 0;padding:18px}h1{margin-bottom:4px}h2{font-size:18px}form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}label{display:grid;gap:3px}input,button{font:inherit;padding:6px 9px}button{cursor:pointer}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e5ebef;vertical-align:top}th{white-space:nowrap}td:last-child{min-width:150px;overflow-wrap:anywhere}.alert{color:#9b3600;font-weight:bold}summary{cursor:pointer;font-weight:600}small{color:#526172}</style></head>
+<body><main><a href="/admin/">返回后台</a><h1>操作日志</h1><small>时间均为北京时间</small>
+<section><details id="pendingBox"><summary id="pendingTitle">已分配、待首次跟进</summary><div class="scroll"><table><thead><tr><th>询盘编号</th><th>负责人</th><th>车型</th><th>收到时间</th></tr></thead><tbody id="pending"></tbody></table></div></details></section>
+<section><form id="filters"><label>日期<input type="date" id="date" required></label><label>员工<input id="employee" type="search"></label><label>操作<input id="kind" type="search" placeholder="例如：导出"></label><label>询盘编号<input id="target" type="search"></label><button>查询</button></form>
+<p id="notice" role="status"></p><div class="scroll"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>对象</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<script>
+const el=id=>document.getElementById(id);
+const format=t=>new Date(t).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
+el("date").value=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+async function read(params){
+  const res=await fetch("/api/admin/audit?"+params,{cache:"no-store"});
+  if(res.status===401){location.replace("/admin/login.html");throw Error("请登录")}
+  if(!res.ok)throw Error("未能读取，请重试");
+  return res.json();
+}
+function row(body,values,alert=false){
+  const tr=body.insertRow();
+  for(const value of values) tr.insertCell().textContent=value??"";
+  if(alert)tr.className="alert";
+}
+const fields={assignedTo:"负责人",status:"状态",vehicle:"车型",interestedModel:"意向车型",market:"市场",quantity:"数量",role:"角色",active:"启用状态",note:"跟进备注",name:"姓名",whatsapp:"WhatsApp",password:"登录密码",markets:"负责市场",email:"邮箱",message:"留言",country:"国家",budget:"预算",destinationPort:"目的港",quoteType:"报价方式",fobOrCif:"贸易条款"};
+const statusNames={new:"待处理",assigned:"已分配",contacted:"已联系",quoted:"已报价",waiting:"等待回复",won:"成交",lost:"流失",closed:"关闭"};
+function details(e){
+  const info=[e.newIp?"首次从该 IP 成功登录，请核实":"",e.ip,e.device];
+  if(e.count!==undefined)info.push(e.count+" 条");
+  if(e.filters?.length)info.push("筛选："+e.filters.join("、"));
+  for(const [k,v] of Object.entries(e.changes||{})){
+    const display=x=>k==="status"?(statusNames[x]||x):String(x);
+    info.push((fields[k]||k)+"："+(Array.isArray(v)?v.map(x=>display(x)||"空").join(" → "):v));
+  }
+  return info.filter(Boolean).join(" · ");
+}
+let version=0;
+async function load(){
+  const ticket=++version;
+  const query=new URLSearchParams({date:el("date").value});
+  const match=(value,id)=>String(value||"").toLowerCase().includes(el(id).value.trim().toLowerCase());
+  el("rows").replaceChildren();el("notice").textContent="读取中…";
+  try{
+    let data;
+    do {
+      data=await read(query);if(ticket!==version)return;
+      for(const e of data.entries){
+        if(match(e.actor.name+" "+e.actor.username,"employee")&&match(e.kind,"kind")&&match(e.target,"target"))
+          row(el("rows"),[format(e.time),e.actor.name||e.actor.username,e.kind,e.target,details(e)],e.newIp);
+      }
+      if(data.after)query.set("after",data.after);
+    }while(data.after);
+    el("notice").textContent="共 "+el("rows").rows.length+" 条";
+  }catch(error){if(ticket===version)el("notice").textContent=error.message;}
+}
+el("filters").onsubmit=e=>{e.preventDefault();load()};
+async function pending(){
+  try{const data=await read("pending=1");el("pendingTitle").textContent="已分配、待首次跟进（"+data.pending.length+"）";
+    for(const p of data.pending)row(el("pending"),[p.id,p.assigned,p.vehicle,format(p.created)]);
+  }catch(error){el("pendingTitle").textContent="待首次跟进 · "+error.message;}
+}
+load();pending();
+</script></body></html>

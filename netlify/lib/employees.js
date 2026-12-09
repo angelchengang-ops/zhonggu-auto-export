@@ -10,10 +10,9 @@ function fail(statusCode, message) { throw Object.assign(new Error(message), { s
 function publicUser({ id, username, name, role, active, whatsapp, markets }) {
   return { id, username, name, role, active, whatsapp, markets };
 }
-async function directory(event) {
+async function directory(event, name = "zhonggu-staff") {
   const { connectLambda, getStore } = await import("netlify-notification-blobs");
   if (event.blobs) connectLambda(event);
-  const name = "zhonggu-staff";
   const options = { name, consistency: "strong" };
   if (process.env.NETLIFY_SITE_ID && process.env.NETLIFY_AUTH_TOKEN) {
     options.siteID = process.env.NETLIFY_SITE_ID;
@@ -25,7 +24,7 @@ async function snapshot(store) {
   const record = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
   return { users: record ? record.data : defaults, etag: record?.etag };
 }
-async function change(store, id, input) {
+async function change(store, id, input, onSaved) {
   const { users, etag } = await snapshot(store);
   const previous = id ? users.find(u => u.id === id) : null;
   if (id && !previous) fail(404, "找不到该员工");
@@ -41,7 +40,7 @@ async function change(store, id, input) {
     name: text(input.name ?? previous?.name, 100), role: input.role ?? previous?.role ?? "sales",
     whatsapp: text(input.whatsapp ?? previous?.whatsapp ?? "", 60),
     active: input.active ?? previous?.active ?? true, markets: input.markets ?? previous?.markets ?? [] };
-  if (!user.name || !["sales","admin"].includes(user.role) || typeof user.active !== "boolean" || !Array.isArray(user.markets) || user.markets.length > 50) fail(400, "请检查姓名、角色、市场和启用状态");
+  if (!user.name || !["sales","supervisor","admin"].includes(user.role) || typeof user.active !== "boolean" || !Array.isArray(user.markets) || user.markets.length > 50) fail(400, "请检查姓名、角色、市场和启用状态");
   user.markets = [...new Set(user.markets.map(v => text(v, 100)).filter(Boolean))];
   if (username === "admin" && (!user.active || user.role !== "admin" || input.password)) fail(400, "主管理员的登录凭据、角色和启用状态由系统维护");
   if (!previous || input.password) {
@@ -53,6 +52,7 @@ async function change(store, id, input) {
   const updated = previous ? users.map(u => u.id === id ? user : u) : [...users, user];
   const result = await store.setJSON(key, updated, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
   if (!result.modified) fail(409, "员工列表已被更新，请刷新后重试");
+  if (onSaved) await onSaved(previous,publicUser(user));
   return publicUser(user);
 }
 async function authenticate(store, username, password) {

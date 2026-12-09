@@ -16,7 +16,8 @@ test("staff changes persist across sessions and revoke obsolete access", async t
       return { modified: true };
     }
   };
-  t.mock.method(accounts, "directory", async () => store);
+  const auditStore = require("./helpers/crm-test-store")();
+  t.mock.method(accounts, "directory", async (_, name) => name ? auditStore : store);
   const oldSecret = process.env.ZHONGGU_ADMIN_PASSWORD;
   process.env.ZHONGGU_ADMIN_PASSWORD = "isolated-root-fixture";
   t.after(() => {

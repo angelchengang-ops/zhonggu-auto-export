@@ -58,7 +58,9 @@ test('conflicting synthetic flag aliases cannot bypass authentication', async()=
   assert.equal((await store.readLeads()).items.length,before);
 });
 
-test('synthetic records are opt-in read-only, excluded from default listing and exports; all mutation routes fail closed', async () => {
+test('synthetic records are opt-in read-only, excluded from default listing and exports; all mutation routes fail closed', async t => {
+  const auditStore = require('./helpers/crm-test-store')();
+  t.mock.method(require('../netlify/lib/employees'), 'directory', async () => auditStore);
   process.env.ZHONGGU_ADMIN_PASSWORD='test-only-admin-secret';
   const testId='AUTO-TEST-20990101-HOME';
   await store.createLead({name:'[AUTO TEST]',country:'Automation Test',whatsapp:'0000000000',vehicle:'[AUTO TEST]',is_test:true,test_type:'daily_morning_check',test_id:testId});
