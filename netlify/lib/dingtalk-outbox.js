@@ -24,7 +24,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
   }
   function failedAttempt(job, reason) {
     if (job.attempts > backoff.length) return finish(job, "failed", reason);
-    return { ...job, state: "queued", taskId: null, due: now() + backoff[job.attempts - 1] * minute };
+    return { ...job, state: "queued", reason, taskId: null, due: now() + backoff[job.attempts - 1] * minute };
   }
 
   async function clearPending(key, job) {
