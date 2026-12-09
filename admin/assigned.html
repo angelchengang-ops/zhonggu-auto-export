@@ -1,15 +1,107 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>分配给我的询盘</title><style>body{font:16px/1.6 system-ui;color:#15283c;max-width:640px;margin:28px auto;padding:16px}dt{color:#536677;font-size:14px}dd{margin:0 0 12px;overflow-wrap:anywhere}a{color:#17578d}</style><h1>分配给我的询盘</h1><p id="message" role="status">正在核对当前负责人…</p><dl id="detail"></dl><a href="/admin/inquiries.html">我的询盘</a><script>
-const ref=new URLSearchParams(location.search).get("ref"),details=document.getElementById("detail"),message=document.getElementById("message");
-let generation=0;
-function clear(){generation++;details.replaceChildren();message.textContent="正在核对当前负责人…";}
-async function load(){clear();const turn=generation;
- try{const r=await fetch("/api/admin/assignment?ref="+encodeURIComponent(ref),{cache:"no-store"});
- if(turn!==generation)return;
- if(r.status===401){location.replace("/admin/login.html?assignment="+encodeURIComponent(ref));return}
- if(!r.ok){message.textContent=r.status===403||r.status===404?"此询盘已改派或当前账号无权查看。":"暂时无法读取询盘。";return}
- const {item}=await r.json();if(turn!==generation)return;message.textContent="";
- for(const [key,label] of Object.entries({id:"询盘编号",name:"客户",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",whatsapp:"WhatsApp",email:"邮箱"})){if(!item[key])continue;
- const term=document.createElement("dt"),value=document.createElement("dd");term.textContent=label;value.textContent=item[key];details.append(term,value);}
- }catch{if(turn===generation)message.textContent="暂时无法读取询盘。"}}
-addEventListener("pageshow",load);addEventListener("pagehide",clear);document.addEventListener("visibilitychange",()=>document.hidden?clear():load());
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>分配给我的询盘</title>
+<style>
+body{font:16px/1.6 system-ui;color:#15283c;max-width:640px;margin:28px auto;padding:16px}
+dt{color:#536677;font-size:14px}dd{margin:0 0 12px;overflow-wrap:anywhere}
+button{padding:10px 16px;cursor:pointer}
+</style>
+<h1>分配给我的询盘</h1>
+<p id="message" role="status">正在核对钉钉身份和询盘归属…</p>
+<dl id="detail"></dl>
+<button id="retry" hidden>重试</button>
+<script src="https://g.alicdn.com/dingding/dingtalk-jsapi/2.15.5/dingtalk.open.js"></script>
+<script>
+const ref = new URLSearchParams(location.search).get("ref");
+const detail = document.getElementById("detail");
+const message = document.getElementById("message");
+const retry = document.getElementById("retry");
+let generation = 0;
+let openedChat = false;
+
+function clearPage() {
+  generation++;
+  detail.replaceChildren();
+  retry.hidden = true;
+  message.textContent = "正在核对钉钉身份和询盘归属…";
+}
+
+function employeeCode() {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error("timeout")), 12000);
+    const fail = () => { clearTimeout(timer); reject(Error("identity")); };
+    if (!window.dd) return fail();
+    dd.ready(() => {
+      try {
+        dd.runtime.permission.requestAuthCode({
+          corpId: "ding402565cf6caa5419ee0f45d8e4f7c288",
+          onSuccess(result) { clearTimeout(timer); resolve(result.code); },
+          onFail: fail
+        });
+      } catch { fail(); }
+    });
+  });
+}
+
+async function openInquiry() {
+  clearPage();
+  const turn = generation;
+  if (!/^[a-f0-9]{64}$/.test(ref || "")) {
+    message.textContent = "卡片链接不完整，请从钉钉工作通知重新打开。";
+    return;
+  }
+  if (!/DingTalk/i.test(navigator.userAgent)) {
+    message.textContent = "请在钉钉内打开这条工作通知。";
+    return;
+  }
+  try {
+    const code = await employeeCode();
+    if (turn !== generation) return;
+    const response = await fetch("/api/dingtalk/inbox", {
+      method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({code, ref, assignment:true})
+    });
+    if (turn !== generation) return;
+    if (response.status === 403 || response.status === 404) {
+      message.textContent = "此询盘已改派或当前钉钉账号无权查看。";
+      return;
+    }
+    if (!response.ok) throw Error("unavailable");
+    const {item} = await response.json();
+    if (turn !== generation) return;
+    const number = String(item.whatsapp || "").trim().replace(/[\s().-]/g,"").replace(/^\+/,"");
+    if (/^[1-9]\d{6,14}$/.test(number)) {
+      message.textContent = "可以通过 WhatsApp 联系这位客户。";
+      retry.textContent = "打开客户 WhatsApp";
+      retry.hidden = false;
+      if (!openedChat) {
+        openedChat = true;
+        location.assign("https://wa.me/" + number);
+      }
+      return;
+    }
+    message.textContent = "";
+    for (const [key,label] of Object.entries({id:"询盘编号",name:"客户",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",email:"邮箱"})) {
+      if (!item[key]) continue;
+      const term = document.createElement("dt"), value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = item[key];
+      detail.append(term,value);
+    }
+  } catch {
+    if (turn !== generation) return;
+    message.textContent = "暂时无法验证钉钉身份或读取询盘，请在钉钉内重试。";
+    retry.textContent = "重试";
+    retry.hidden = false;
+  }
+}
+retry.onclick = () => { openedChat = false; openInquiry(); };
+addEventListener("pageshow", openInquiry);
+addEventListener("pagehide", clearPage);
+document.addEventListener("visibilitychange", () => document.hidden ? clearPage() : openInquiry());
+</script>
+</html>
