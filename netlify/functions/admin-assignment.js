@@ -9,6 +9,18 @@ exports.handler=async event=>{
     const user=await requireEmployee(event);
     if(user.statusCode)return user;
     const q=new URL(event.rawUrl||event.path,"https://localhost").searchParams;
+    if(q.has("lead")){
+      if(user.role!=="admin")return json(403,{});
+      const {items}=await readLeads({syncForms:false});
+      const lead=items.find(l=>l.id===q.get("lead") && !l.is_test);
+      if(!lead?.assignmentVersion || !lead.assignedTo)return json(200,{state:"none"});
+      const store=await openStore(event);
+      const ref=assignment.refFor(lead);
+      const binding=await store.get("assignments/"+ref,{type:"json"});
+      if(!binding) return json(200,{state:"missing"});
+      await createOutbox(store).process(ref);
+      return json(200,await assignment.status(store,ref));
+    }
     const ref=q.get("ref")||"";
     if(!/^[a-f0-9]{64}$/.test(ref))return json(400,{});
     const store=await openStore(event);

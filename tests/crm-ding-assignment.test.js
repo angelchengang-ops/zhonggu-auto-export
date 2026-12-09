@@ -16,3 +16,19 @@ test("delivery receipt is checked for the assigned employee",async t=>{
  assert.equal(await ding.deliveryResult("test",42,"staff-a"),"delivered");
  assert.equal(await ding.deliveryResult("test",42,"staff-b"),"pending");
 });
+test("same card resolves for assigned staff only and is rejected after reassignment",async t=>{
+ const crm=require("../netlify/functions/crm-store"), sessions=require("../netlify/functions/admin-session");
+ const outbox=require("../netlify/lib/dingtalk-outbox"), logging=require("../netlify/lib/crm-audit");
+ let staff={id:"sale-a",role:"sales",dingUserId:"ding-a"};
+ const lead={id:"TEST",name:"fictional",assignedTo:"sale-a",assignmentVersion:"v1",email:"fixture@example.invalid"};
+ t.mock.method(sessions,"requireEmployee",async()=>staff);
+ t.mock.method(crm,"readLeads",async()=>({items:[lead]}));
+ t.mock.method(outbox,"openStore",async()=>({get:async()=>({staff:"sale-a",version:"v1",recipient:"ding-a",leadId:"TEST"})}));
+ t.mock.method(logging,"audit",async()=>{});
+ const handler=require("../netlify/functions/admin-assignment").handler;
+ const req={httpMethod:"GET",rawUrl:"https://example.invalid/api/admin/assignment?ref="+refFor(lead)};
+ let result=await handler(req);assert.equal(result.statusCode,200);assert.equal(JSON.parse(result.body).item.id,"TEST");
+ lead.assignedTo="sale-b";lead.assignmentVersion="v2";
+ result=await handler(req);assert.equal(result.statusCode,403);assert.ok(!result.body.includes(lead.email));
+ staff={id:"sale-b",role:"sales",dingUserId:"ding-b"};assert.equal((await handler(req)).statusCode,403);
+});

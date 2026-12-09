@@ -205,11 +205,16 @@
     async function loadInquiries(){ updateExportLink(); updateTabHint(); if(state.tab==="whatsapp"){ await loadWhatsappClicks(); state.inquiries=applyClientFilters(state.whatsappClicks); } else { const params=queryParams(); params.set("t", Date.now()); const data=await apiJson(`/api/admin/inquiries?${params.toString()}`); state.inquiries=applyTabFilter(safeLeads(data.inquiries||data.items||[],"inquiries response")); } detail=null; state.selectedId=""; renderRows(); renderDetail(); }
     async function openInquiry(id){
       const row=state.inquiries.find(item=>item.id===id);
-      state.selectedId=id; detail=null;
+      state.selectedId=id; detail=null;document.getElementById("assignmentDelivery")?.remove();
       if(row && getLeadSourceType(row)!=="whatsapp_click"){
         const data=await apiJson("/api/admin/inquiries/"+encodeURIComponent(id));
         if(!data || state.selectedId!==id)return;
         detail=data.inquiry;
+        if(state.user?.role==="admin" && detail.assignedTo && detail.assignmentVersion){
+          const delivery=await apiJson("/api/admin/assignment?lead="+encodeURIComponent(id));
+          if(state.selectedId!==id)return;
+          if(delivery && delivery.state!=="none")showDelivery(id,delivery);
+        }
       }
       renderRows();renderDetail();
     }
