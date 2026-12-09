@@ -1,3 +1,4 @@
+const { assignmentPhone } = require("./assignment-phone");
 const { createHash } = require("node:crypto");
 const ding = require("./dingtalk-inquiry");
 const { recordDelivery } = require("./dingtalk-inbox");
@@ -98,6 +99,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
   }
 
   async function enqueue(lead, assignment) {
+    const phone = assignment && assignmentPhone(lead);
     const identity = assignment ? ["assignment",lead.id,assignment.version] : lead.submissionId
       ? [lead.submissionId, lead.whatsapp, lead.email, lead.replyChannel, lead.name]
       : [lead.id];
@@ -106,7 +108,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
     // Write the index first so an interrupted invocation cannot leave an unindexed job.
     await store.setJSON("pending/" + key, { createdAt: now() }, { onlyIfNew: true });
     const job = {
-      state: "queued", attempts: 0, due: now(), archiveDelivery: !assignment, ...(assignment && {assignment}), lead: assignment ? {id:lead.id, country:lead.country,vehicle:lead.vehicle} : {
+      state: "queued", attempts: 0, due: now(), archiveDelivery: !assignment, ...(assignment && {assignment}), lead: assignment ? {id:lead.id, country:lead.country,vehicle:lead.vehicle, needsCountryCode: Boolean(phone && !phone.direct)} : {
         id: lead.id, name: String(lead.name || "").slice(0, 100), country: String(lead.country || "").slice(0, 80),
         vehicle: String(lead.vehicle || "").slice(0, 150), message: String(lead.message || "").slice(0, 500),
         whatsapp: lead.whatsapp, email: lead.email, replyChannel: lead.replyChannel,

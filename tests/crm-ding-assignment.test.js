@@ -32,3 +32,15 @@ test("same card resolves for assigned staff only and is rejected after reassignm
  result=await handler(req);assert.equal(result.statusCode,403);assert.ok(!result.body.includes(lead.email));
  staff={id:"sale-b",role:"sales",dingUserId:"ding-b"};assert.equal((await handler(req)).statusCode,403);
 });
+test("assignment phone preserves customer input and asks before using a regional number", () => {
+  const { assignmentPhone } = require("../netlify/lib/assignment-phone");
+  const raw = "0550 12 34 56";
+  assert.deepEqual(assignmentPhone({country:"Algeria", rawWhatsapp:raw}), {
+    raw, suggested:"+213550123456", callingCode:"213"
+  });
+  for (const value of ["+213550123456", "00213550123456", "213550123456"]) {
+    assert.equal(assignmentPhone({country:"Algeria",whatsapp:value}).direct, "+213550123456");
+  }
+  assert.deepEqual(assignmentPhone({whatsapp:raw}), {raw});
+  assert.equal(assignmentPhone({email:"customer@example.invalid"}), null);
+});

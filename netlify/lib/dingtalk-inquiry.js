@@ -158,7 +158,7 @@ async function deliveryResult(token, taskId, target = recipient) {
 async function notifyAssignment(lead, token, ref, target, origin) {
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
   endpoint.searchParams.set("access_token",token);
-  const result = await post(endpoint,{agent_id:agentId,userid_list:target,to_all_user:false,msg:{msgtype:"action_card",action_card:{title:"有一条询盘分配给你",markdown:["### 有一条询盘分配给你","国家："+cardText(lead.country,60),"车型："+cardText(lead.vehicle,100),"编号："+cardText(lead.id,100)].join("\n\n"),single_title:"查看这条询盘",single_url:origin + "/admin/assigned.html?ref=" + ref}}},AbortSignal.timeout(5000));
+  const result = await post(endpoint,{agent_id:agentId,userid_list:target,to_all_user:false,msg:{msgtype:"action_card",action_card:{title:"有一条询盘分配给你",markdown:["### 有一条询盘分配给你","国家："+cardText(lead.country,60),"车型："+cardText(lead.vehicle,100),"编号："+cardText(lead.id,100), ...(lead.needsCountryCode ? ["客户留了 WhatsApp，请点开核对国际区号。"] : [])].join("\n\n"),single_title:"查看这条询盘",single_url:origin + "/admin/assigned.html?ref=" + ref}}},AbortSignal.timeout(5000));
   if(result.errcode===0 && result.task_id) return {taskId:result.task_id};
   if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
   throw Error("通知送达情况待确认");

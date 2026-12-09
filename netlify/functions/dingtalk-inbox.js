@@ -1,3 +1,4 @@
+const { assignmentPhone } = require("../lib/assignment-phone");
 const { readLeads } = require("./crm-store");
 const { identifyMember } = require("../lib/dingtalk-inquiry");
 const { openStore } = require("../lib/dingtalk-outbox");
@@ -99,7 +100,7 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
         }
         await audit(event, employee, "从钉钉打开分配询盘", lead.id);
         const { id, name, country, vehicle, quantity, message, whatsapp, email } = lead;
-        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, email } });
+        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, email, phone: assignmentPhone(lead) } });
       }
       const store = await getStore(event);
       if(owner!==true && owner!=="manager2141"){
