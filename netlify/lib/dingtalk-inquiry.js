@@ -34,13 +34,15 @@ async function getAccessToken() {
   return auth.accessToken;
 }
 
-async function identifyInboxOwner(code) {
+async function identifyMember(code) {
   const token = await getAccessToken();
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/v2/user/getuserinfo");
   endpoint.searchParams.set("access_token", token);
   const result = await post(endpoint, { code }, AbortSignal.timeout(5000));
-  return result.errcode === 0 && result.result?.userid === recipient;
+  return result.errcode === 0 ? result.result?.userid || null : null;
 }
+
+async function identifyInboxOwner(code) { return await identifyMember(code) === recipient; }
 
 async function notifyInquiry(lead, token, jobKey) {
   const phone = String(lead.whatsapp || "");
@@ -116,16 +118,16 @@ async function notifyInquiry(lead, token, jobKey) {
   throw new Error("DingTalk send result unknown");
 }
 
-async function deliveryResult(token, taskId) {
+async function deliveryResult(token, taskId, target = recipient) {
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/getsendresult");
   endpoint.searchParams.set("access_token", token);
   const response = await post(endpoint, { agent_id: agentId, task_id: taskId }, AbortSignal.timeout(4000));
   const result = response.send_result;
   if (response.errcode !== 0 || !result) return "pending";
-  if (result.read_user_id_list?.includes(recipient) || result.unread_user_id_list?.includes(recipient)) return "delivered";
-  if (result.invalid_user_id_list?.includes(recipient)) return "invalid";
-  if (result.forbidden_user_id_list?.includes(recipient) || result.forbidden_list?.length) return "unconfirmed";
-  if (result.failed_user_id_list?.includes(recipient)) {
+  if (result.read_user_id_list?.includes(target) || result.unread_user_id_list?.includes(target)) return "delivered";
+  if (result.invalid_user_id_list?.includes(target)) return "invalid";
+  if (result.forbidden_user_id_list?.includes(target) || result.forbidden_list?.length) return "unconfirmed";
+  if (result.failed_user_id_list?.includes(target)) {
     endpoint.pathname = "/topapi/message/corpconversation/getsendprogress";
     const progress = await post(endpoint, { agent_id: agentId, task_id: taskId }, AbortSignal.timeout(4000));
     if (progress.errcode === 0 && progress.progress?.status === 2) return "failed";
@@ -133,4 +135,12 @@ async function deliveryResult(token, taskId) {
   return "pending";
 }
 
-module.exports = { deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
+async function notifyAssignment(lead, token, ref, target, origin) {
+  const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
+  endpoint.searchParams.set("access_token",token);
+  const result = await post(endpoint,{agent_id:agentId,userid_list:target,to_all_user:false,msg:{msgtype:"action_card",action_card:{title:"有一条询盘分配给你",markdown:["### 有一条询盘分配给你","国家："+cardText(lead.country,60),"车型："+cardText(lead.vehicle,100),"编号："+cardText(lead.id,100)].join("\n\n"),single_title:"查看这条询盘",single_url:origin + "/admin/assigned.html?ref=" + ref}}},AbortSignal.timeout(5000));
+  if(result.errcode===0 && result.task_id) return {taskId:result.task_id};
+  if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
+  throw Error("通知送达情况待确认");
+}
+module.exports = { notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };

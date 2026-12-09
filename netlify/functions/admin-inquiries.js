@@ -29,6 +29,18 @@ exports.handler = async (event) => {
   if (user.statusCode) return user;
 
   const url = new URL(event.rawUrl || `https://zhongguauto.com${event.path || "/api/admin/inquiries"}`);
+  const assignment=require("../lib/crm-assignment");
+  let notification=null;
+  async function afterAssignment(before,after){
+    if(after.assignedTo && after.assignmentVersion && before?.assignedTo!==after.assignedTo){
+      try { notification=await assignment.notify(event,after); }
+      catch {notification={state:"unconfirmed"};}
+    }
+  }
+  async function afterUpdate(before,after){
+    await afterAssignment(before,after);
+    await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});
+  }
   const path = url.pathname;
   const parts = partsAfterInquiries(path);
 
@@ -59,17 +71,18 @@ exports.handler = async (event) => {
     const body = parseBody(event);
     if (body.is_test || body.isTest || body.test_id || body.testId) return json(403, { ok: false, error: "Use the authenticated isolated test channel" });
     const saved = await createLead({ ...body, source: "manual", sourceType: "manual", assignedTo: body.assignedTo || "" }, event, { kind: "manual" });
+    await afterAssignment(null,saved.lead);
     await security.audit(event,user,"新增询盘",saved.lead.id);
-    return json(200, { ok: true, success: true, inquiry: saved.lead, item: saved.lead });
+    return json(200, { ok: true, success: true, notification, inquiry: saved.lead, item: saved.lead });
   }
 
   if (event.httpMethod === "PATCH" && parts.length === 0) {
     const body = parseBody(event);
     const id = body.id || body.leadId || body.lead_id;
     if (!id) return json(400, { ok: false, success: false, message: "id is required" });
-    const updated = await updateLead(id, body, user, (before, after) => security.audit(event,user,"修改询盘",id,{changes:security.changes(before,after)}));
+    const updated = await updateLead(id, body, user, afterUpdate);
     if (!updated) return json(404, { ok: false, success: false, message: "Inquiry not found" });
-    return json(200, { ok: true, success: true, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
+    return json(200, { ok: true, success: true, notification, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
   }
 
   if ((event.httpMethod === "PATCH" || event.httpMethod === "POST") && parts.length >= 1) {
@@ -90,9 +103,9 @@ exports.handler = async (event) => {
       : action === "status" ? { status: body.status }
       : action === "note" ? { note: body.note }
       : body;
-    const updated = await updateLead(id, patch, user, (before, after) => security.audit(event,user,"修改询盘",id,{changes:security.changes(before,after)}));
+    const updated = await updateLead(id, patch, user, afterUpdate);
     if (!updated) return json(404, { ok: false, success: false, message: "Inquiry not found" });
-    return json(200, { ok: true, success: true, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
+    return json(200, { ok: true, success: true, notification, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
   }
 
   return json(405, { ok: false, success: false, message: "Method not allowed" });

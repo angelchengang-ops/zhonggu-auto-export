@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>分配给我的询盘</title><style>body{font:16px/1.6 system-ui;color:#15283c;max-width:640px;margin:28px auto;padding:16px}dt{color:#536677;font-size:14px}dd{margin:0 0 12px;overflow-wrap:anywhere}a{color:#17578d}</style><h1>分配给我的询盘</h1><p id="message" role="status">正在核对当前负责人…</p><dl id="detail"></dl><a href="/admin/inquiries.html">我的询盘</a><script>
+const ref=new URLSearchParams(location.search).get("ref"),details=document.getElementById("detail"),message=document.getElementById("message");
+let generation=0;
+function clear(){generation++;details.replaceChildren();message.textContent="正在核对当前负责人…";}
+async function load(){clear();const turn=generation;
+ try{const r=await fetch("/api/admin/assignment?ref="+encodeURIComponent(ref),{cache:"no-store"});
+ if(turn!==generation)return;
+ if(r.status===401){location.replace("/admin/login.html?assignment="+encodeURIComponent(ref));return}
+ if(!r.ok){message.textContent=r.status===403||r.status===404?"此询盘已改派或当前账号无权查看。":"暂时无法读取询盘。";return}
+ const {item}=await r.json();if(turn!==generation)return;message.textContent="";
+ for(const [key,label] of Object.entries({id:"询盘编号",name:"客户",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",whatsapp:"WhatsApp",email:"邮箱"})){if(!item[key])continue;
+ const term=document.createElement("dt"),value=document.createElement("dd");term.textContent=label;value.textContent=item[key];details.append(term,value);}
+ }catch{if(turn===generation)message.textContent="暂时无法读取询盘。"}}
+addEventListener("pageshow",load);addEventListener("pagehide",clear);document.addEventListener("visibilitychange",()=>document.hidden?clear():load());
+</script></html>
