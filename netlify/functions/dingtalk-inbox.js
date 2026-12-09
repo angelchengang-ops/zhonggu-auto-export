@@ -76,6 +76,29 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
     }
 
     try {
+      if (input.assignment === true) {
+        if (!ref) return respond(400, { error: "INVALID_REFERENCE" });
+        const accounts = require("../lib/employees");
+        const { users } = await accounts.snapshot(await accounts.directory(event));
+        const employee = users.find(user => user.active && user.dingUserId === owner);
+        const { openAssignmentStore } = require("../lib/dingtalk-outbox");
+        const assignments = await openAssignmentStore(event);
+        const binding = await assignments.get("assignments/" + ref, { type: "json", consistency: "strong" });
+        if (!employee || !binding || binding.staff !== employee.id || binding.recipient !== owner) {
+          return respond(403, { error: "ACCESS_DENIED" });
+        }
+        const { items } = await readCrm({ syncForms: false });
+        const lead = items.find(item => item.id === binding.leadId);
+        const { matches } = require("../lib/crm-assignment");
+        const { audit } = require("../lib/crm-audit");
+        if (!matches(lead, binding)) {
+          await audit(event, employee, "改派后打开旧卡片", binding.leadId);
+          return respond(403, { error: "ACCESS_DENIED" });
+        }
+        await audit(event, employee, "从钉钉打开分配询盘", lead.id);
+        const { id, name, country, vehicle, quantity, message, whatsapp, email } = lead;
+        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, email } });
+      }
       const store = await getStore(event);
       if(owner!==true && owner!=="manager2141"){
         const accounts=require("../lib/employees");
