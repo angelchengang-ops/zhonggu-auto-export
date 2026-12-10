@@ -1,6 +1,6 @@
 const security = require("../lib/crm-audit");
-const { assignedName, createLead, filterLeads, readLeads, updateLead } = require("./crm-store");
-const { json, requireEmployee } = require("./admin-session");
+const { assignedName, createLead, filterLeads, readLeads, setManualTest, updateLead } = require("./crm-store");
+const { json, getAdminUser, requireEmployee } = require("./admin-session");
 
 const parseBody = (event) => {
   const raw = event.body || "";
@@ -60,6 +60,15 @@ exports.handler = async (event) => {
     return json(200, { ok: true, success: true, inquiries: filtered.map(security.summary), items: filtered.map(security.summary), total: filtered.length, formsImport });
   }
 
+  if (parts.length === 2 && parts[1] === "test-classification") {
+    if (!getAdminUser(event)) return json(403, {success:false, message:"仅限主账号操作"});
+    if (event.httpMethod !== "POST") return json(405, {success:false, message:"Method not allowed"});
+    const {enabled} = parseBody(event);
+    if (typeof enabled !== "boolean") return json(400, {success:false, message:"缺少分类操作"});
+    if (!await setManualTest(parts[0], enabled)) return json(404, {success:false, message:"找不到该询盘"});
+    await security.audit(event,user,enabled ? "标记为测试" : "恢复为正式询盘",parts[0]);
+    return json(200, {success:true});
+  }
   if (user.role !== "admin") {
     const action = parts[1];
     if (!parts[0] || !["POST","PATCH"].includes(event.httpMethod) || !["note","status","contact-email","contact-whatsapp"].includes(action)) {
