@@ -99,8 +99,8 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
           return respond(403, { error: "ACCESS_DENIED" });
         }
         await audit(event, employee, "从钉钉打开分配询盘", lead.id);
-        const { id, name, country, vehicle, quantity, message, whatsapp, email } = lead;
-        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, email, phone: assignmentPhone(lead) } });
+        const { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email } = lead;
+        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email, phone: assignmentPhone(lead) } });
       }
       const store = await getStore(event);
       if(owner!==true && owner!=="manager2141"){
@@ -111,7 +111,7 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
         const {items}=await readCrm({syncForms:false});
         const {refFor}=require("../lib/crm-assignment");
         const visible=items.filter(l=>!l.is_test && l.assignedTo===employee.id && l.assignmentVersion);
-        const toItem=l=>Object.fromEntries(["id","name","vehicle","country","message","email","whatsapp","replyChannel","sourceEntry","listingUrl","destinationPort","pushedAt"].map(k=>[k,k==="pushedAt"?l.updatedAt:l[k]]));
+        const toItem=l=>Object.fromEntries(["id","name","vehicle","country","message","email","whatsapp","whatsappUsername","replyChannel","sourceEntry","listingUrl","destinationPort","pushedAt"].map(k=>[k,k==="pushedAt"?l.updatedAt:l[k]]));
         if(ref){
           const lead=visible.find(l=>refFor(l)===ref);
           if(!lead)return respond(404,{error:"INQUIRY_NOT_FOUND"});

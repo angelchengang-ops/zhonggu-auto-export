@@ -143,8 +143,13 @@ const assignedName = (assignedTo) => {
 
 const normalizeWhatsapp = (body = {}) => {
   const raw = firstValue(body.rawWhatsapp, body.raw_whatsapp, body.whatsapp, body.phone, body.mobile, body.tel);
+  const suppliedUsername = firstValue(body.whatsappUsername);
+  const legacyUsername = /^@[a-z0-9._]{3,35}$/i.test(raw);
+  const handle = suppliedUsername || (legacyUsername ? raw : "");
+  const whatsappUsername = handle ? "@" + handle.replace(/^@/, "") : "";
+  if (legacyUsername) return { rawWhatsapp: "", whatsapp: "", whatsappUsername };
   const digits = raw.replace(/^00/, "").replace(/\D/g, "");
-  return { rawWhatsapp: raw, whatsapp: digits || raw };
+  return { rawWhatsapp: raw, whatsapp: digits || raw, whatsappUsername };
 };
 
 const clientIpHash = (event = {}) => {
@@ -196,11 +201,12 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     market: firstValue(body.market, body.market_region, body.market_country) || "Other",
     whatsapp: whatsapp.whatsapp,
     rawWhatsapp: whatsapp.rawWhatsapp,
+    whatsappUsername: whatsapp.whatsappUsername,
     countryCode: firstValue(body.countryCode, body.callingCode, body.calling_code),
     whatsappLocal: firstValue(body.whatsappLocal, body.phoneNumber, body.phone_number),
     phoneCountry: firstValue(body.phoneCountry),
     email: firstValue(body.email, body.mail, body.emailAddress, body.customerEmail),
-    replyChannel: firstValue(body.replyChannel, body.reply_channel) || (whatsapp.whatsapp ? "whatsapp" : firstValue(body.email, body.mail, body.emailAddress, body.customerEmail) ? "email" : ""),
+    replyChannel: firstValue(body.replyChannel, body.reply_channel) || (whatsapp.whatsapp || whatsapp.whatsappUsername ? "whatsapp" : firstValue(body.email, body.mail, body.emailAddress, body.customerEmail) ? "email" : ""),
     language: firstValue(body.language, body.lang),
     vehicle,
     car_type: vehicle,
@@ -356,7 +362,7 @@ const createLead = async (body, event = {}, options = {}) => {
     if (duplicate) return { lead: duplicate, duplicate: true, storage: "existing" };
   }
   if (!lead.is_test && lead.submissionId) {
-    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
+    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
     if (duplicate) return { lead: duplicate, duplicate: true, storage: "existing" };
   }
   const merged = mergeLeads(existing, [lead]);
@@ -432,7 +438,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
 const textMatch = (item, keyword) => {
   const q = clean(keyword).toLowerCase();
   if (!q) return true;
-  return [item.id, item.test_id, item.name, item.country, item.market, item.whatsapp, item.rawWhatsapp, item.email, item.vehicle, item.interestedModel, item.message, item.sourcePage, item.sourceUrl, item.assignedTo, item.assignedName].join(" ").toLowerCase().includes(q);
+  return [item.id, item.test_id, item.name, item.country, item.market, item.whatsapp, item.rawWhatsapp, item.whatsappUsername, item.email, item.vehicle, item.interestedModel, item.message, item.sourcePage, item.sourceUrl, item.assignedTo, item.assignedName].join(" ").toLowerCase().includes(q);
 };
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -582,7 +588,7 @@ const buildDailyReport = (items = [], options = {}) => {
       return map;
     }, new Map())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   );
-  const contactKey = (item) => clean(item.whatsapp || item.email).toLowerCase();
+  const contactKey = (item) => clean(item.whatsapp || item.whatsappUsername || item.email).toLowerCase();
   const duplicateGroups = [...customer.reduce((map, item) => {
     const key = contactKey(item);
     if (!key) return map;
@@ -641,7 +647,7 @@ const buildDailyReport = (items = [], options = {}) => {
 
 const escapeCsv = (value) => `"${String(value ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
 const toCsv = (items = []) => {
-  const headers = ["createdAt", "name", "country", "whatsapp", "email", "vehicle", "quantity", "budget", "fobOrCif", "destinationPort", "source", "status", "assignedTo", "message", "notes"];
+  const headers = ["createdAt", "name", "country", "whatsapp", "whatsappUsername", "email", "vehicle", "quantity", "budget", "fobOrCif", "destinationPort", "source", "status", "assignedTo", "message", "notes"];
   const rows = items.map((item) => headers.map((key) => {
     if (key === "notes") return escapeCsv((item.notes || []).map((note) => `${note.createdAt || ""} ${note.authorName || ""}: ${note.text || ""}`).join(" | "));
     if (key === "assignedTo") return escapeCsv(assignedName(item.assignedTo));
