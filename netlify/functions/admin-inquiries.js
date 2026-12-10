@@ -16,9 +16,10 @@ const partsAfterInquiries = (path = "") => {
   return rest ? rest.split("/").map(decodeURIComponent) : [];
 };
 
+const { whatsappUsernameUrl } = require("../lib/whatsapp-username-url");
 const whatsappUrl = (lead) => {
   const number = String(lead.whatsapp || lead.rawWhatsapp || "").replace(/\D/g, "");
-  if (!number) return "";
+  if (!number) return whatsappUsernameUrl(lead.whatsappUsername);
   const text = encodeURIComponent(`Hello ${lead.name || ""}, this is Zhonggu Auto Export. We received your inquiry about ${lead.vehicle || lead.interestedModel || "vehicles"}.`);
   return `https://wa.me/${number}?text=${text}`;
 };
@@ -79,6 +80,8 @@ exports.handler = async (event) => {
   if (event.httpMethod === "POST" && parts.length === 0) {
     const body = parseBody(event);
     if (body.is_test || body.isTest || body.test_id || body.testId) return json(403, { ok: false, error: "Use the authenticated isolated test channel" });
+    if (body.whatsappUsername && !/^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(body.whatsappUsername).trim())) return json(400, { error: "请填写完整 WhatsApp 用户名，例如 @Name123" });
+    if (body.whatsapp && /[a-z@]/i.test(body.whatsapp)) return json(400, { error: "请将 WhatsApp 账号填入账号栏" });
     const saved = await createLead({ ...body, source: "manual", sourceType: "manual", assignedTo: body.assignedTo || "" }, event, { kind: "manual" });
     await afterAssignment(null,saved.lead);
     await security.audit(event,user,"新增询盘",saved.lead.id);
