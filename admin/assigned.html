@@ -64,6 +64,7 @@ function clearPage() {
   generation++;
   contactNumber = originalNumber = username = "";
   chat.hidden = copy.hidden = true;
+  webChat.textContent = "用网页打开 WhatsApp";
   launcher.removeAttribute("src");
   for (const link of [webChat, login]) { link.hidden = true; link.removeAttribute("href"); }
   detail.replaceChildren();
@@ -145,7 +146,12 @@ async function openInquiry() {
     if (username && !phone) {
       copy.hidden = false;
       copy.textContent = "复制 WhatsApp 账号";
-      message.textContent = "请复制账号，在 WhatsApp 的新建聊天中粘贴。";
+      if (item.usernameUrl) {
+        webChat.href = item.usernameUrl;
+        webChat.textContent = "打开客户 WhatsApp";
+        webChat.hidden = false;
+      }
+      message.textContent = "客户的 WhatsApp 账号：" + username;
     }
     for (const [key,label] of Object.entries({id:"询盘编号",name:"客户",whatsappUsername:"WhatsApp 账号",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",email:"邮箱"})) {
       if (!item[key]) continue;

@@ -1,3 +1,4 @@
+const { whatsappUsernameUrl } = require("../lib/whatsapp-username-url");
 const { assignmentPhone } = require("../lib/assignment-phone");
 const { readLeads } = require("./crm-store");
 const { identifyMember } = require("../lib/dingtalk-inquiry");
@@ -100,7 +101,7 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
         }
         await audit(event, employee, "从钉钉打开分配询盘", lead.id);
         const { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email } = lead;
-        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email, phone: assignmentPhone(lead) } });
+        return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email, usernameUrl: whatsappUsernameUrl(whatsappUsername), phone: assignmentPhone(lead) } });
       }
       const store = await getStore(event);
       if(owner!==true && owner!=="manager2141"){

@@ -16,9 +16,10 @@ const partsAfterInquiries = (path = "") => {
   return rest ? rest.split("/").map(decodeURIComponent) : [];
 };
 
+const { whatsappUsernameUrl } = require("../lib/whatsapp-username-url");
 const whatsappUrl = (lead) => {
   const number = String(lead.whatsapp || lead.rawWhatsapp || "").replace(/\D/g, "");
-  if (!number) return "";
+  if (!number) return whatsappUsernameUrl(lead.whatsappUsername);
   const text = encodeURIComponent(`Hello ${lead.name || ""}, this is Zhonggu Auto Export. We received your inquiry about ${lead.vehicle || lead.interestedModel || "vehicles"}.`);
   return `https://wa.me/${number}?text=${text}`;
 };
