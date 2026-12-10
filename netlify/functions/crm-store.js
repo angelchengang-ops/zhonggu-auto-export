@@ -58,11 +58,12 @@ const getBlobStore = async () => {
       if (process.env.NETLIFY_SITE_ID && process.env.NETLIFY_AUTH_TOKEN) {
         return getStore({
           name: STORE_NAME,
+          consistency: "strong",
           siteID: process.env.NETLIFY_SITE_ID,
           token: process.env.NETLIFY_AUTH_TOKEN
         });
       }
-      return getStore(STORE_NAME);
+      return getStore({name: STORE_NAME, consistency: "strong"});
     } catch (error) {
       blobStorePromise = null;
       if (isNetlifyRuntime()) {
@@ -304,13 +305,44 @@ const importNetlifyFormsIfConfigured = async () => {
   return { enabled: true, imported: merged.length - existing.length };
 };
 
+// Keep manual classifications separate from the original customer records.
+const manualPrefix = "owner-test-inquiries/";
+async function markedIds() {
+  const store = await getBlobStore();
+  if (!store) return new Set(memory.manualIds || []);
+  const { blobs } = await store.list({prefix: manualPrefix});
+  return new Set(blobs.map(({key}) => decodeURIComponent(key.slice(manualPrefix.length))));
+}
+async function setManualTest(id, enabled) {
+  const original = (await readLeadsRaw()).find(item => item.id === id);
+  if (!original) return false;
+  if (original.is_test || sourceTypeOf(original) === "whatsapp_click") {
+    throw Object.assign(new Error("仅可对正式询盘执行此操作"), {statusCode:409});
+  }
+  const store = await getBlobStore();
+  if (store) {
+    const key = manualPrefix + encodeURIComponent(id);
+    if (enabled) await store.setJSON(key, {id});
+    else await store.delete(key);
+  } else {
+    const ids = new Set(memory.manualIds || []);
+    if (enabled) ids.add(id);
+    else ids.delete(id);
+    memory.manualIds = [...ids];
+  }
+  return true;
+}
+
 const readLeads = async (options = {}) => {
   let formsImport = null;
   if (options.syncForms) {
     try { formsImport = await importNetlifyFormsIfConfigured(); }
     catch (error) { formsImport = { enabled: true, imported: 0, error: error.message }; }
   }
-  const items = await readLeadsRaw();
+  const [originals, marked] = await Promise.all([readLeadsRaw(), markedIds()]);
+  const items = originals.map(item => !item.is_test && marked.has(item.id)
+    ? { ...item, is_test:true, test_type:"owner_marked", test_id:item.id, assignedTo:"", assignedName:"unassigned" }
+    : item);
   items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   return { items, formsImport };
 };
@@ -370,7 +402,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   if (index < 0) return null;
   const current = existing[index];
   if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return null;
-  if (current.is_test) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
+  if (current.is_test || (await markedIds()).has(id)) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
   const next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {
     if (Object.prototype.hasOwnProperty.call(patch, field)) next[field] = clean(patch[field]);
@@ -653,6 +685,7 @@ module.exports = {
   shanghaiStartOfDay,
   sourceTypeOf,
   toCsv,
+  setManualTest,
   updateLead,
   writeWhatsappSettings
 };
