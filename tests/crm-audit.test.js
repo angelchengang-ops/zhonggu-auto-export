@@ -116,4 +116,29 @@ test("sales manual creation uses authenticated owner and rejects duplicate conta
   assert.equal(JSON.parse(admin.body).inquiry.assignedTo,sales.id);
   assert.equal(staffNotice.mock.callCount(),1);
   assert.equal(queued.mock.callCount(),1);
+  for(const [auth,raw,handle] of [[cookie,"+225 00000000","@FixtureBuyerA"],[adminCookie,"012345678","@FixtureBuyerB"]]){
+    const payload={whatsapp:raw,whatsappUsername:handle};
+    const warned=await call("","POST",payload,auth);
+    assert.equal(warned.statusCode,422);
+    assert.equal(JSON.parse(warned.body).code,"PHONE_REVIEW_REQUIRED");
+    const result=await call("","POST",{...payload,confirmUnverifiedPhone:true},auth);
+    assert.equal(result.statusCode,200,result.body);
+    const lead=JSON.parse(result.body).inquiry;
+    assert.equal(lead.rawWhatsapp,raw);
+    assert.equal(lead.whatsapp,"");
+    assert.equal(lead.whatsappReview,"pending");
+    const stored=(await crm.readLeads()).items.find(i=>i.id===lead.id);
+    assert.equal(stored.rawWhatsapp,raw);
+    assert.equal(stored.whatsappReview,"pending");
+    assert.equal(stored.whatsapp,"");
+    assert.equal(require("../netlify/lib/assignment-phone").assignmentPhone(stored).direct,undefined);
+    const contact=await call("/"+lead.id+"/contact-whatsapp","POST",{},auth);
+    assert.equal(JSON.parse(contact.body).url,"https://wa.me/"+handle.slice(1));
+    assert.equal((await call("","POST",{whatsapp:raw,confirmUnverifiedPhone:true},auth)).statusCode,409);
+  }
+  const pendingOnly=await call("","POST",{whatsapp:"1234567",confirmUnverifiedPhone:true});
+  assert.equal(pendingOnly.statusCode,200);
+  const id=JSON.parse(pendingOnly.body).inquiry.id;
+  assert.equal((await call("/"+id+"/contact-whatsapp","POST")).statusCode,400);
+  assert.equal((await call("","POST",{name:"No contact"},adminCookie)).statusCode,400);
 });

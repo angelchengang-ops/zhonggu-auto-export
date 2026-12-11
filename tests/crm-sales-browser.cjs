@@ -23,6 +23,7 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
    if(path==="/api/admin/inquiries"&&request.method()==="POST"){
     const body=request.postDataJSON();posts.push(body);
     if(failure)return fulfill({success:false,message:"该客户已存在，请联系管理员处理。"},409);
+    if(body.whatsapp==="1234567" && !body.confirmUnverifiedPhone)return fulfill({success:false,code:"PHONE_REVIEW_REQUIRED",message:"号码格式可能异常，请核对或仍然保存。"},422);
     const lead={...body,id:"MAN-fixture-"+posts.length,assignedTo:role==="sales"?actor.id:body.assignedTo,source:"manual",sourceType:"manual",sourceChannel:"sales_self_entry",status:"new",createdAt:"2026-12-11T00:00:00Z",replyChannel:"email",notes:[]};
     saved.push(lead);return fulfill({success:true,inquiry:lead});
    }
@@ -49,6 +50,15 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   await dialog.waitFor({state:"hidden"});
   assert.equal(posts.length,1);
   assert.equal(posts[0].assignedTo,role==="sales"?undefined:"fixture-sales");
+  await page.locator("#manualBtn").click();
+  await page.locator("#manualForm input[name=email]").fill("duplicate@example.invalid");
+  await page.locator("#manualForm input[name=whatsapp]").fill("1234567");
+  await page.locator("#saveManual").click();
+  await page.locator("#manualFeedback").waitFor({state:"visible"});
+  assert.equal(await page.locator("#saveManual").textContent(),"仍然保存");
+  await page.locator("#saveManual").click();
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(posts.at(-1).confirmUnverifiedPhone,true);
   await page.locator("#manualBtn").click();
   await page.locator("#manualForm input[name=email]").fill("duplicate@example.invalid");
   failure=true;

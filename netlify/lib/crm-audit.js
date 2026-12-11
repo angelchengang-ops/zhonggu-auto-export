@@ -51,7 +51,7 @@ async function success(store, keys, username, ip) {
   return (await store.setJSON("seen/" + hash(username.toLowerCase() + "/" + ip), { first:Date.now() }, {onlyIfNew:true})).modified;
 }
 function summary(item) {
-  const fields = ["id","name","sourceChannel","sourceEntry","sourceDetail","createdAt","updatedAt","status","assignedTo","assignedName","country","market","vehicle","interestedModel","quantity","quoteType","fobOrCif","destinationPort","source","sourceType","replyChannel","is_test","test_id","test_type","lastFollowUpAt"];
+  const fields = ["id","name","sourceChannel","sourceEntry","sourceDetail","createdAt","updatedAt","status","assignedTo","assignedName","country","market","vehicle","interestedModel","quantity","quoteType","fobOrCif","destinationPort","source","sourceType","replyChannel","whatsappReview","is_test","test_id","test_type","lastFollowUpAt"];
   return Object.fromEntries(fields.filter(k => Object.hasOwn(item,k)).map(k => [k,item[k]]));
 }
 function changes(before, after) {

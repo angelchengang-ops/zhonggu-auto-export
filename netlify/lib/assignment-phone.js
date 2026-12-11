@@ -12,6 +12,7 @@ for (const language of ["en", "fr", "ar", "es", "ru", "zh"]) {
 function assignmentPhone(lead) {
   const raw = String(lead.rawWhatsapp || lead.whatsapp || lead.whatsappLocal || "").trim();
   if (!raw) return null;
+  if(lead.whatsappReview==="pending") return {raw,needsReview:true};
   const compact = raw.replace(/[\s().-]/g, "");
   const region = value => regions.get(String(value || "").trim().toLowerCase());
   const country = region(lead.phoneCountry) || region(lead.country);

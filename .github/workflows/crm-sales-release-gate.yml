@@ -1,7 +1,7 @@
 name: CRM sales release gate
 on:
   push:
-    branches: ['crm/sales-manual-entry-20261211']
+    branches: ['crm/sales-manual-entry-20261211','crm/manual-phone-review-20261211']
   pull_request:
     branches: [main]
     paths:
