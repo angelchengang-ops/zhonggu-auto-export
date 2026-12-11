@@ -64,15 +64,14 @@ async function identifyWebMember(code) {
 
 async function identifyInboxOwner(code) { return await identifyMember(code) === recipient; }
 
-async function notifyInquiry(lead, token, jobKey) {
+async function notifyInquiry(lead, token) {
   const phone = String(lead.whatsapp || "");
   const byEmail = lead.replyChannel === "email" || (!phone && lead.email);
   if (byEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(lead.email || ""))) throw new Error("Invalid email");
   if (!byEmail && !/^[1-9][0-9]{6,14}$/.test(phone)) throw new Error("Invalid WhatsApp number");
 
   const sourcing = lead.sourceEntry === "car_sourcing";
-  const openDetails = byEmail || sourcing;
-  if (openDetails && !/^[0-9a-f]{64}$/.test(jobKey || "")) throw new Error("Missing inquiry reference");
+  if (!/^[\w-]{1,128}$/.test(lead.id || "")) throw new Error("Missing inquiry ID");
 
   const vehicle = cardText(String(lead.vehicle || "").replace(/^Car Sourcing(?: · |$)/, ""), 120);
   const heading = sourcing ? "二手车撮合" : "中谷网站新询盘";
@@ -92,14 +91,7 @@ async function notifyInquiry(lead, token, jobKey) {
   ];
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
   endpoint.searchParams.set("access_token", token);
-  const chatUrl = "https://wa.me/" + phone;
-  const detailUrl = "eapp://pages/detail/index?ref=" + encodeURIComponent(jobKey);
-  const singleAction = {
-    single_title: sourcing ? "查看撮合详情" : byEmail ? "查看询盘详情" : "打开客户 WhatsApp",
-    single_url: openDetails ? detailUrl : chatUrl
-  };
-  const twoActions = sourcing && !byEmail;
-  const send = (actions, requestSignal) => post(endpoint, {
+  const result = await post(endpoint, {
     agent_id: agentId,
     userid_list: recipient,
     to_all_user: false,
@@ -108,22 +100,11 @@ async function notifyInquiry(lead, token, jobKey) {
       action_card: {
         title: heading + " · " + id.slice(0, 40),
         markdown: "### " + cardHeading + "\n\n" + summary.join("\n\n"),
-        ...actions
+        single_title: "处理这条询盘",
+        single_url: "https://zhongguauto.com/admin/inquiries.html?inquiry=" + encodeURIComponent(lead.id)
       }
     }
-  }, requestSignal);
-  let result = await send(twoActions ? {
-    btn_orientation: "0",
-    btn_json_list: [
-      { title: "查看撮合详情", action_url: detailUrl },
-      { title: "打开 WhatsApp", action_url: chatUrl }
-    ]
-  } : singleAction, AbortSignal.timeout(twoActions ? 2500 : 5000));
-
-  // A parameter rejection without a task ID confirms that nothing was queued.
-  if (twoActions && result.errcode === 400002 && !result.task_id) {
-    result = await send(singleAction, AbortSignal.timeout(2500));
-  }
+  }, AbortSignal.timeout(5000));
 
   if (result.errcode === 0 && result.task_id) return { taskId: result.task_id };
   if (!result.task_id && Number.isInteger(result.errcode) && result.errcode !== 0) {

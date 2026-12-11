@@ -12,13 +12,15 @@ a[hidden]{display:none}a{display:inline-block;border:1px solid #9aabba;border-ra
 </style>
 <h1>分配给我的询盘</h1>
 <p id="message" role="status">正在核对钉钉身份和询盘归属…</p>
-<dl id="detail"></dl>
 <button id="chat" hidden>打开 WhatsApp 客户端</button>
 <button id="copy" hidden>复制 WhatsApp 号码</button>
 <iframe id="launcher" hidden title="启动 WhatsApp" referrerpolicy="no-referrer"></iframe>
 <a id="webChat" hidden rel="noreferrer noopener" target="_blank">用网页打开 WhatsApp</a>
 <a id="login" hidden rel="noreferrer">使用钉钉继续</a>
+<a id="emailReply" hidden>发邮件</a>
+<a id="followUp" hidden>记录跟进</a>
 <button id="retry" hidden>重试</button>
+<dl id="detail"></dl>
 <script>
 const params = new URLSearchParams(location.search);
 const callback = params.has("authCode") || params.has("code") || params.has("error");
@@ -57,6 +59,8 @@ copy.onclick = async () => {
     if (turn === generation) message.textContent = "请手动复制：" + (originalNumber || username);
   }
 };
+const emailReply = document.getElementById("emailReply");
+const followUp = document.getElementById("followUp");
 const webChat = document.getElementById("webChat");
 const login = document.getElementById("login");
 
@@ -66,7 +70,7 @@ function clearPage() {
   chat.hidden = copy.hidden = true;
   webChat.textContent = "用网页打开 WhatsApp";
   launcher.removeAttribute("src");
-  for (const link of [webChat, login]) { link.hidden = true; link.removeAttribute("href"); }
+  for (const link of [webChat, emailReply, followUp, login]) { link.hidden = true; link.removeAttribute("href"); }
   detail.replaceChildren();
   retry.hidden = true;
   message.textContent = "正在核对钉钉身份和询盘归属…";
@@ -135,9 +139,8 @@ async function openInquiry() {
         contactNumber = target.slice(1);
         chat.hidden = webChat.hidden = false;
         webChat.href = "https://wa.me/" + contactNumber;
-        chat.textContent = phone.direct ? "打开 WhatsApp 客户端" : "用 +" + phone.callingCode + " 打开 WhatsApp";
-        if (phone.direct) chat.onclick();
-        else message.textContent += "。建议号码：" + target + "。请核对后再打开。";
+        chat.textContent = phone.direct ? "打开客户 WhatsApp" : "用 +" + phone.callingCode + " 打开 WhatsApp";
+        if (!phone.direct) message.textContent += "。建议号码：" + target + "。请核对后再打开。";
       } else {
         message.textContent += "。请核对国际区号后联系客户。";
       }
@@ -153,6 +156,12 @@ async function openInquiry() {
       }
       message.textContent = "客户的 WhatsApp 账号：" + username;
     }
+    if (item.email) {
+      emailReply.href = "mailto:" + encodeURIComponent(item.email);
+      emailReply.hidden = false;
+    }
+    followUp.href = "/admin/inquiries.html?inquiry="+encodeURIComponent(item.id);
+    followUp.hidden = false;
     for (const [key,label] of Object.entries({id:"询盘编号",name:"客户",whatsappUsername:"WhatsApp 账号",country:"国家",vehicle:"车型",quantity:"数量",message:"留言",email:"邮箱"})) {
       if (!item[key]) continue;
       const term = document.createElement("dt"), value = document.createElement("dd");

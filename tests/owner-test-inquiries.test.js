@@ -35,6 +35,7 @@ test("only the primary login may mark and restore", async () => {
     if(name==="./crm-store")return crm;
     if(name.includes("crm-audit"))return {audit:async()=>{}};
     if(name.includes("crm-assignment"))return {};
+    if(name==="../lib/whatsapp-username-url")return createRequire(path)(name);
     throw Error(name);
   }});
   for(const enabled of [true,false]){
@@ -44,4 +45,13 @@ test("only the primary login may mark and restore", async () => {
     root=true;
     assert.equal((await exports.handler(event)).statusCode,200);
   }
+});
+
+test("quick assignment does not replace a previously assigned employee", async () => {
+  const lead = {id:"INQ-assigned-fixture", assignedTo:"sales_zheng", status:"assigned"};
+  sandbox.__ZHONGGU_CRM_MEMORY__.leads = [lead];
+  await assert.rejects(crm.updateLead(lead.id, {
+    assignedTo:"admin_chen", onlyIfUnassigned:true
+  }, {role:"admin"}), {statusCode:409});
+  assert.equal((await crm.readLeads()).items.find(item => item.id === lead.id).assignedTo, "sales_zheng");
 });
