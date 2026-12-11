@@ -34,7 +34,7 @@ let blobModulePromise = null;
 let blobStorePromise = null;
 const loadBlobs = async () => {
   if (!blobModulePromise) {
-    blobModulePromise = import("@netlify/blobs").catch((error) => {
+    blobModulePromise = import("netlify-notification-blobs").catch((error) => {
       blobModulePromise = null;
       throw new Error(`Blobs import failed: ${compactError(error)}`);
     });
@@ -91,6 +91,7 @@ const readJson = async (key, fallback) => {
 };
 
 const writeJson = async (key, value) => {
+  if(key===LEADS_KEY) throw new Error("Use conditional CRM lead mutation");
   const store = await getBlobStore();
   if (!store) {
     if (key === LEADS_KEY) memory.leads = clone(value);
@@ -265,7 +266,24 @@ const restoreApprovedTestIsolation = async (fingerprint) => {
   return { ...verified, changed: plan.records.filter(item => !item.applied).length, externalActionsSuppressed: true };
 };
 
-const writeLeads = async (items) => writeJson(LEADS_KEY, items.map((item) => normalizeLead(item)));
+// Every writer of leads.json must recompute its change against a fresh, strong snapshot.
+const { mutateSnapshot } = require("../lib/crm-conditional-write");
+const mutateLeads = async (transform) => {
+  const store = await getBlobStore();
+  return mutateSnapshot({
+    store, key: LEADS_KEY,
+    readMemory: () => memory.leads,
+    writeMemory: value => { memory.leads = clone(value); },
+    transform: async raw => {
+      const registry = await readJson(RECOVERY_KEY, {});
+      if (!Array.isArray(raw)) throw new Error("CRM lead storage is not an array");
+      const items = raw.map(item => legacyRecovery.applyIsolation(normalizeLead(item), registry));
+      const result = await transform(items);
+      if (result.items) result.items = result.items.map(item=>normalizeLead(item));
+      return result;
+    }
+  });
+};
 
 const mergeLeads = (existing, incoming) => {
   const byId = new Map();
@@ -305,10 +323,13 @@ const importNetlifyFormsIfConfigured = async () => {
     raw: { netlifySubmission: item }
   }));
   if (!imported.length) return { enabled: true, imported: 0 };
-  const existing = await readLeadsRaw();
-  const merged = mergeLeads(existing, imported);
-  if (merged.length !== existing.length) await writeLeads(merged);
-  return { enabled: true, imported: merged.length - existing.length };
+  return mutateLeads(existing => {
+    // Historical imports may add records, but may not overwrite live ownership, notes or test flags.
+    const newRecords = imported.filter(item => !existing.some(old => old.id===item.id || (item.sourceSubmissionId && old.sourceSubmissionId===item.sourceSubmissionId)));
+    const merged = mergeLeads(existing, newRecords);
+    const count=merged.length-existing.length;
+    return {items:count?merged:null,value:{enabled:true,imported:count}};
+  });
 };
 
 // Keep manual classifications separate from the original customer records.
@@ -356,25 +377,47 @@ const readLeads = async (options = {}) => {
 const createLead = async (body, event = {}, options = {}) => {
   const lead = normalizeLead(body, event, options);
   lead.assignmentVersion = options.kind==="manual" && lead.assignedTo ? crypto.randomUUID() : "";
-  const existing = await readLeadsRaw();
+  return mutateLeads(async existing => {
   if (lead.is_test && lead.test_id) {
     const duplicate = existing.find((item) => item.is_test && item.test_id === lead.test_id);
-    if (duplicate) return { lead: duplicate, duplicate: true, storage: "existing" };
+    if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
   if (!lead.is_test && lead.submissionId) {
     const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
-    if (duplicate) return { lead: duplicate, duplicate: true, storage: "existing" };
+    if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
-  const merged = mergeLeads(existing, [lead]);
-  const result = await writeLeads(merged);
-  return { lead, ...result };
+  if (options.manualActor) {
+    const marked = await markedIds();
+    const digits = v=>String(v||"").replace(/^00/,"").replace(/\D/g,"");
+    const username = v=>String(v||"").trim().replace(/^@/,"").toLowerCase();
+    const email = v=>String(v||"").trim().toLowerCase();
+    const phone = digits(lead.whatsapp);
+    const handle = username(lead.whatsappUsername);
+    const mail = email(lead.email);
+    const matches = existing.filter(item=>!item.is_test && !marked.has(item.id) && sourceTypeOf(item)!=="whatsapp_click" && (
+      (phone && digits(item.whatsapp)===phone) ||
+      (handle && username(item.whatsappUsername)===handle) ||
+      (mail && email(item.email)===mail)
+    ));
+    if(matches.length){
+      const actor=options.manualActor;
+      const own=matches.every(item=>item.assignedTo===actor.id);
+      const mayView=actor.role==="admin" || own;
+      return {value:{contactConflict:true,existingId:mayView&&matches.length===1?matches[0].id:undefined,message:mayView?"该客户已存在，请查看已有记录。":"该客户已存在，请联系管理员处理。"}};
+    }
+  }
+  if(existing.some(item=>item.id===lead.id || (lead.sourceSubmissionId && item.sourceSubmissionId===lead.sourceSubmissionId))){
+    throw Object.assign(new Error("询盘编号已存在，请刷新后重试"),{statusCode:409});
+  }
+  return {items:mergeLeads(existing,[lead]),value:{lead,ok:true,storage:"netlify-blobs"},includeStorage:true};
+  });
 };
 
 const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
   const marker = clean(testId);
   const ids = [...new Set((approvedIds || []).map(clean).filter(Boolean))];
   if (!/^AUTO-TEST-\d{8}$/.test(marker) || !ids.length) return { recovered: 0, canonicalId: "", duplicateIds: [] };
-  const items = await readLeadsRaw();
+  return mutateLeads(items => {
   const candidates = ids.map((id) => items.find((item) => item.id === id)).filter(Boolean);
   const allApprovedRecordsMatch = candidates.length === ids.length && candidates.every((item) => !item.is_test
     && item.name === "[AUTO TEST] Daily Inquiry Check"
@@ -398,16 +441,16 @@ const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
     candidate.updatedAt = nowIso();
     if (index > 0) duplicateIds.push(candidate.id);
   });
-  await writeLeads(items);
-  return { recovered: candidates.length, canonicalId: candidates[0].id, duplicateIds };
+  return {items,value:{recovered:candidates.length,canonicalId:candidates[0].id,duplicateIds}};
+  });
 };
 
 const updateLead = async (id, patch = {}, user = {}, onSaved) => {
-  const existing = await readLeadsRaw();
+  const outcome = await mutateLeads(async existing => {
   const index = existing.findIndex((item) => item.id === id);
-  if (index < 0) return null;
+  if (index < 0) return {value:null};
   const current = existing[index];
-  if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return null;
+  if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return {value:null};
   if (current.is_test || (await markedIds()).has(id)) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
   const next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {
@@ -431,9 +474,11 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   next.car_type = next.vehicle;
   next.interestedModel = next.interestedModel || next.vehicle;
   existing[index] = normalizeLead(next);
-  await writeLeads(existing);
-  if (onSaved) await onSaved(current, existing[index]);
-  return existing[index];
+  return {items:existing,value:{before:current,after:existing[index]}};
+  });
+  if(!outcome) return null;
+  if(onSaved) await onSaved(outcome.before,outcome.after);
+  return outcome.after;
 };
 
 const textMatch = (item, keyword) => {

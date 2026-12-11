@@ -72,7 +72,7 @@ test('approved recovery writes only a registry, is idempotent and excludes the t
   } finally {global.fetch=originalFetch;reset();}
 });
 
-test('Forms re-import reproduces the old flag overwrite but approved isolation remains effective', async () => {
+test('Forms re-import preserves existing test flags and approved isolation remains effective', async () => {
   // An independent VM keeps fake Forms credentials and SDK state out of all other tests.
   // Dynamic SDK import has no VM callback, so the existing non-Netlify memory fallback is used.
   const vm=require('node:vm'), fs=require('node:fs');
@@ -93,11 +93,11 @@ test('Forms re-import reproduces the old flag overwrite but approved isolation r
   vm.runInContext(fs.readFileSync(storeFile,'utf8'),context);
   const isolatedStore=context.module.exports;
     const plan=await isolatedStore.inspectApprovedTestRecovery();await isolatedStore.restoreApprovedTestIsolation(plan.fingerprint);
-    // Existing legacy import merges incoming false flags; a new submission causes it to persist.
+    // Re-import must not overwrite an already classified record.
     vmMemory.leads[0]={...vmMemory.leads[0],is_test:true,test_id:recovery.TARGETS[0].testId,test_type:recovery.TARGETS[0].type};
     const result=await isolatedStore.readLeads({syncForms:true});
     assert.equal(result.formsImport.imported,1);
-    assert.equal(vmMemory.leads.find(item=>item.id===originalTarget.id).is_test,false,'legacy merge overwrite reproduced');
+    assert.equal(vmMemory.leads.find(item=>item.id===originalTarget.id).is_test,true,'existing test classification preserved');
     assert.equal(result.items.find(item=>item.id===originalTarget.id).is_test,true,'registry keeps target isolated');
     assert.equal(result.items.find(item=>item.id==='NF-unit-unrelated-new').is_test,false);
     const repeat=await isolatedStore.readLeads({syncForms:true});

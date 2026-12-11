@@ -92,22 +92,11 @@ exports.handler = async (event) => {
       if(input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) return json(400,{success:false,message:"请输入有效邮箱。"});
       if(!phone && !input.whatsappUsername && !input.email) return json(400,{success:false,message:"请至少填写一种有效联系方式。"});
       if(phone) input.whatsapp=phone.number;
-      const existing = (await readLeads({syncForms:false})).items;
-      const digits = v=>String(v||"").replace(/^00/,"").replace(/\D/g,"");
-      const username = v=>String(v||"").trim().replace(/^@/,"").toLowerCase();
-      const email = v=>String(v||"").trim().toLowerCase();
-      const matches = existing.filter(item=>!item.is_test && item.source!=="whatsapp_click" && item.sourceType!=="whatsapp_click" && (
-        (phone && digits(item.whatsapp)===digits(phone.number)) ||
-        (input.whatsappUsername && username(item.whatsappUsername)===username(input.whatsappUsername)) ||
-        (input.email && email(item.email)===email(input.email))
-      ));
-      if(matches.length){
-        const own=matches.every(item=>item.assignedTo===user.id);
-        return json(409,{success:false,message:own?"该客户已在你的线索中，已定位已有记录。":"该客户已存在，请联系管理员处理。",...(own&&matches.length===1?{existingId:matches[0].id}:{})});
-      }
       input={...input,sourceChannel:"sales_self_entry",assignedTo:user.id,status:"new"};
     }
-    const saved = await createLead({ ...input, source: "manual", sourceType: "manual", assignedTo: input.assignedTo || "" }, event, { kind: "manual" });
+    const saved = await createLead({ ...input, source: "manual", sourceType: "manual", assignedTo: input.assignedTo || "" }, event, { kind: "manual", manualActor:user });
+    if(saved.contactConflict) return json(409,{success:false,message:saved.message,...(saved.existingId?{existingId:saved.existingId}:{})});
+    if(saved.duplicate) return json(200,{success:true,ok:true,inquiry:saved.lead,item:saved.lead});
     if(salesCreate){
       await security.audit(event,user,"新增询盘",saved.lead.id,{sourceChannel:"sales_self_entry"});
       try { await require("../lib/dingtalk-outbox").queueInquiry(saved.lead,event); notification={state:"queued_or_processed"}; }

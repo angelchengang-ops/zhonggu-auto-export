@@ -342,7 +342,7 @@
         if(state.user.role==="sales"){ $("filters").reset(); state.due=""; state.tab="all"; }
         try{await Promise.all([loadStats(),loadInquiries()]); if(state.user.role==="sales") await openInquiry(data.inquiry.id); toast("手动线索已新增。");}
         catch{toast("客户已保存，请刷新列表查看。",true);}
-      }catch(err){toast("新增失败："+err.message,true); if(state.user.role==="sales" && err.existingId){$("manualDialog").close();form.reset();$("filters").reset();state.due="";state.tab="all";try{await loadInquiries();await openInquiry(err.existingId);}catch{toast("请刷新列表查看已有客户。",true);}}}
+      }catch(err){toast("新增失败："+err.message,true); if(["admin","sales"].includes(state.user.role) && err.existingId){$("manualDialog").close();form.reset();$("filters").reset();state.due="";state.tab="all";document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab==="all"));try{await loadInquiries();await openInquiry(err.existingId);}catch{toast("请刷新列表查看已有客户。",true);}}}
       finally{button.disabled=false;}
     });
     $("confirmAssign").addEventListener("click",async e=>{e.preventDefault();await confirmAssign().catch(err=>toast(`分配失败：${err.message}`,true));});
