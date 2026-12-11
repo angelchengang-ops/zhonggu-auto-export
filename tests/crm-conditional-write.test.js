@@ -40,3 +40,22 @@ test("CRM concurrent creation, manual dedup and note updates use shared writer",
    assert.deepEqual(items.find(i=>i.id===lead.id).notes.map(n=>n.text).sort(),["first","second"]);
  }finally{mem.leads=old;}
 });
+
+test("50 simultaneous requests never lose acknowledged records; conflicts can be retried",async()=>{
+ const store=fake();
+ const add=id=>mutateSnapshot({store,key:"leads.json",transform:async items=>{
+   if(items.some(i=>i.id===id))return {value:"saved"};
+   return {items:[...items,{id}],value:"saved"};
+ }});
+ const ids=Array.from({length:50},(_,i)=>"load-"+i);
+ const first=await Promise.allSettled(ids.map(add));
+ const stored=await store.get("leads.json");
+ assert.equal(stored.length,first.filter(v=>v.status==="fulfilled").length);
+ for(let i=0;i<ids.length;i++){
+   if(first[i].status==="fulfilled")assert.ok(stored.some(v=>v.id===ids[i]));
+   else {assert.equal(first[i].reason.statusCode,503);await add(ids[i]);}
+ }
+ const final=await store.get("leads.json");
+ assert.equal(final.length,50);
+ assert.equal(new Set(final.map(i=>i.id)).size,50);
+});
