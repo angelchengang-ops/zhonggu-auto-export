@@ -110,6 +110,8 @@ exports.handler = async (event) => {
 
   try {
     body = parseBody(event);
+    // Review confirmation is an authenticated manual CRM feature, never a public form option.
+    delete body.whatsappReview; delete body.confirmUnverifiedPhone;
     const isTest = authorizeSynthetic(event, body);
     const markedTestUrl = [getHeader(event.headers, "referer"), body.sourceUrl, body.source_url, body.pageUrl, body.page_url]
       .some(value => { try { return new URL(value).searchParams.has("daily_test_id"); } catch { return false; } });
