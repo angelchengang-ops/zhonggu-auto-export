@@ -52,7 +52,9 @@ async function success(store, keys, username, ip) {
 }
 function summary(item) {
   const fields = ["id","name","sourceChannel","sourceEntry","sourceDetail","createdAt","updatedAt","status","assignedTo","assignedName","country","market","vehicle","interestedModel","quantity","quoteType","fobOrCif","destinationPort","source","sourceType","replyChannel","whatsappReview","is_test","test_id","test_type","lastFollowUpAt"];
-  return Object.fromEntries(fields.filter(k => Object.hasOwn(item,k)).map(k => [k,item[k]]));
+  const result = Object.fromEntries(fields.filter(k => Object.hasOwn(item,k)).map(k => [k,item[k]]));
+  if (item.whatsappReview === "pending") result.contactChannel = require("./whatsapp-username-url").whatsappUsernameUrl(item.whatsappUsername) ? "whatsapp" : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email || "") ? "email" : "";
+  return result;
 }
 function changes(before, after) {
   const diff = {};

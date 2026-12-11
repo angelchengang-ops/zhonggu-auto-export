@@ -139,7 +139,7 @@ exports.handler = async (event) => {
       const direct = firstValue(body.whatsapp, body.rawWhatsapp, body.raw_whatsapp, body.phone, body.mobile, body.tel);
       const national = firstValue(body.phoneNumber, body.phone_number, body.whatsappLocal, body.national_phone);
       const value = direct || national;
-      const phone = phoneRules.normalize(value, code) || (!code && /^\d+$/.test(value) ? phoneRules.normalize('+' + value) : null);
+      const phone = phoneRules.normalize(value, code) || (!code && body.confirmUnverifiedPhone!==true && /^\d+$/.test(value) ? phoneRules.normalize('+' + value) : null);
       if(phone){
         body={...body,whatsapp:phone.number,rawWhatsapp:phone.formatted,countryCode:phone.callingCode,whatsappLocal:phone.nationalNumber,phoneCountry:phone.country};
       }else if(value && phoneRules.review(value,code).status==="pending" && body.confirmUnverifiedPhone===true){
