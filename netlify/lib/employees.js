@@ -50,7 +50,7 @@ async function change(store, id, input, onSaved) {
     user.salt = crypto.randomBytes(16).toString("hex");
     user.hash = (await derive(input.password, user.salt, 64)).toString("hex");
   }
-  if (!previous || input.password || previous.role !== user.role || previous.active !== user.active) user.version = crypto.randomUUID();
+  if (!previous || input.password || previous.role !== user.role || previous.active !== user.active || (previous.dingUserId || "") !== user.dingUserId) user.version = crypto.randomUUID();
   const updated = previous ? users.map(u => u.id === id ? user : u) : [...users, user];
   const result = await store.setJSON(key, updated, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
   if (!result.modified) fail(409, "员工列表已被更新，请刷新后重试");

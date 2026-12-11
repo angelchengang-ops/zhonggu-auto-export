@@ -4,6 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>后台登录</title>
+  <script>
+    const loginParams = new URLSearchParams(location.search);
+    const cardInquiry = loginParams.get("inquiry");
+    const dingEntry = cardInquiry && /^[\w-]{1,128}$/.test(cardInquiry)
+      ? "/admin/assigned.html?inquiry="+encodeURIComponent(cardInquiry) : "";
+    if (dingEntry && /DingTalk/i.test(navigator.userAgent) && !loginParams.has("password")) {
+      document.documentElement.hidden = true;
+      location.replace(dingEntry);
+    }
+  </script>
   <style>
     body { margin:0; min-height:100vh; display:grid; place-items:center; background:#f5f7fb; color:#172033; font-family:Arial,"Microsoft YaHei",sans-serif; }
     .card { width:min(420px, calc(100% - 32px)); padding:26px; border:1px solid #e3e8f2; border-radius:8px; background:#fff; box-shadow:0 18px 48px rgba(15,23,42,.08); }
@@ -22,6 +32,7 @@
   <main class="card">
     <h1>后台登录</h1>
     <p>请输入后台账号。</p>
+    <a id="dingEntry" style="display:none" rel="noreferrer">使用钉钉登录</a>
     <form id="loginForm" action="/api/admin/login" method="post" novalidate>
       <label>用户名<input name="username" autocomplete="username" required></label>
       <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
@@ -33,6 +44,7 @@
     </form>
   </main>
   <script>
+    if (dingEntry) { const entry=document.getElementById("dingEntry"); entry.href=dingEntry; entry.style.display="inline-flex"; }
     const form = document.getElementById("loginForm");
     const status = document.getElementById("status");
     const submitBtn = document.getElementById("submitBtn");

@@ -144,4 +144,4 @@ async function notifyAssignment(lead, token, ref, target, origin) {
   if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
   throw Error("通知送达情况待确认");
 }
-module.exports = { identifyWebMember, notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
+module.exports = { recipient, identifyWebMember, notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
