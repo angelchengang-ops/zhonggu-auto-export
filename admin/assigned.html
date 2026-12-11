@@ -23,6 +23,11 @@ a[hidden]{display:none}a{display:inline-block;border:1px solid #9aabba;border-ra
 <dl id="detail"></dl>
 <script>
 const params = new URLSearchParams(location.search);
+if (params.has("inquiry") || /^crm-/.test(params.get("state") || "")) {
+  import("/admin/dingtalk-crm-login.js?v=1").then(module => module.openCrm(params)).catch(() => {
+    document.getElementById("message").textContent = "免登页面加载失败，请重新打开原卡片。";
+  });
+} else {
 const callback = params.has("authCode") || params.has("code") || params.has("error");
 const pendingKey = "ding-assignment-login";
 let ref = params.get("ref"), authCode;
@@ -184,5 +189,6 @@ retry.onclick = () => { try { location.assign(prepareLogin()); } catch { message
 addEventListener("pageshow", openInquiry);
 addEventListener("pagehide", clearPage);
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearPage(); else if (callback && !authCode) { message.textContent = "请重新验证后查看当前询盘。"; retry.textContent = "使用钉钉继续"; retry.hidden = false; } });
+}
 </script>
 </html>
