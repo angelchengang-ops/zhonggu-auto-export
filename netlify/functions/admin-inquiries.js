@@ -18,7 +18,7 @@ const partsAfterInquiries = (path = "") => {
 
 const { whatsappUsernameUrl } = require("../lib/whatsapp-username-url");
 const whatsappUrl = (lead) => {
-  const number = String(lead.whatsapp || lead.rawWhatsapp || "").replace(/\D/g, "");
+  const number = lead.whatsappReview==="pending" ? "" : String(lead.whatsapp || lead.rawWhatsapp || "").replace(/\D/g, "");
   if (!number) return whatsappUsernameUrl(lead.whatsappUsername);
   const text = encodeURIComponent(`Hello ${lead.name || ""}, this is Zhonggu Auto Export. We received your inquiry about ${lead.vehicle || lead.interestedModel || "vehicles"}.`);
   return `https://wa.me/${number}?text=${text}`;
@@ -83,17 +83,22 @@ exports.handler = async (event) => {
     if (body.is_test || body.isTest || body.test_id || body.testId) return json(403, { ok: false, error: "Use the authenticated isolated test channel" });
     if (body.whatsappUsername && !/^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(body.whatsappUsername).trim())) return json(400, { error: "请填写完整 WhatsApp 用户名，例如 @Name123" });
     if (body.whatsapp && /[a-z@]/i.test(body.whatsapp)) return json(400, { error: "请将 WhatsApp 账号填入账号栏" });
-    let input = body;
-    if (salesCreate) {
-      // Never trust sales-supplied IDs, owner, state, timestamps or attribution.
-      input = Object.fromEntries(["name","country","whatsapp","whatsappUsername","email","interestedModel","quantity","quoteType","destinationPort","sourceDetail","message"].map(key=>[key,String(body[key]??"").trim()]));
-      const phone = input.whatsapp ? require("../../scripts/lib/phone").normalize(input.whatsapp) : null;
-      if(input.whatsapp && !phone) return json(400,{success:false,message:"请输入带国际区号的有效 WhatsApp 手机号。"});
-      if(input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) return json(400,{success:false,message:"请输入有效邮箱。"});
-      if(!phone && !input.whatsappUsername && !input.email) return json(400,{success:false,message:"请至少填写一种有效联系方式。"});
-      if(phone) input.whatsapp=phone.number;
-      input={...input,sourceChannel:"sales_self_entry",assignedTo:user.id,status:"new"};
-    }
+    // Both internal roles use the same contact validation. Never accept a client-supplied review state.
+    const fields=["name","country","whatsapp","whatsappUsername","email","interestedModel","quantity","quoteType","destinationPort","sourceDetail","message"];
+    let input=Object.fromEntries(fields.map(key=>[key,String(body[key]??"").trim()]));
+    const phoneRules=require("../../scripts/lib/phone");
+    const raw=input.whatsapp;
+    const folded=phoneRules.digits(raw).trim();
+    if(raw && (folded.length>40 || !/^[+0-9\s.()\-]+$/.test(folded) || !/\d/.test(folded))) return json(400,{success:false,message:"请输入号码数字；WhatsApp 用户名请填写在账号栏。"});
+    const phone=raw && /^(?:\+|00)/.test(folded) ? phoneRules.normalize(folded) : null;
+    if(input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) return json(400,{success:false,message:"请输入有效邮箱。"});
+    if(!raw && !input.whatsappUsername && !input.email) return json(400,{success:false,message:"请至少填写 WhatsApp 手机号、账号或邮箱之一。"});
+    if(raw && !phone && body.confirmUnverifiedPhone!==true) return json(422,{success:false,code:"PHONE_REVIEW_REQUIRED",message:"号码格式可能异常（缺少国际区号、位数异常或旧号码）。请核对；也可点击仍然保存，原号码将标记为待核实，不会自动补区号。"});
+    input={...input,rawWhatsapp:raw,whatsapp:phone?.number||"",whatsappReview:raw?(phone?"format_valid":"pending"):"",
+      replyChannel:phone||input.whatsappUsername?"whatsapp":input.email?"email":"",
+      ...(phone?{countryCode:phone.callingCode,whatsappLocal:phone.nationalNumber,phoneCountry:phone.country}:{}),
+      assignedTo:salesCreate?user.id:String(body.assignedTo||"").trim(),status:"new",
+      ...(salesCreate?{sourceChannel:"sales_self_entry"}:{})};
     const saved = await createLead({ ...input, source: "manual", sourceType: "manual", assignedTo: input.assignedTo || "" }, event, { kind: "manual", manualActor:user });
     if(saved.contactConflict) return json(409,{success:false,message:saved.message,...(saved.existingId?{existingId:saved.existingId}:{})});
     if(saved.duplicate) return json(200,{success:true,ok:true,inquiry:saved.lead,item:saved.lead});

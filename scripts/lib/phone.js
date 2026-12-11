@@ -36,5 +36,27 @@
     ru: 'Укажите корректный номер и код страны или полный международный номер с +.',
     es: 'Introduzca un número válido y su prefijo, o el número internacional completo con +.'
   }[language] || 'Enter a valid phone number and country code, or a full international number starting with +.');
-  return { normalize, countries, digits, pattern, errorMessage };
+  // Public inquiries tolerate plausible numbers only after explicit confirmation.
+  // This never upgrades the format check into a reachability check.
+  const review = (value, code='') => {
+    const raw=digits(value).trim();
+    const number=normalize(raw,code);
+    if(number)return {status:"valid",number};
+    const compact=raw.replace(/[\s.()\-]/g,"");
+    const digitsOnly=compact.replace(/^(?:\+|00)/,"");
+    const plausible=raw.length<=40 && /^[+0-9\s.()\-]+$/.test(raw) &&
+      /^\d{6,15}$/.test(digitsOnly) && !/^(\d)\1+$/.test(digitsOnly);
+    return {status:plausible?"pending":"invalid"};
+  };
+  const usernameValid = value => /^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(value||"").trim());
+  const reviewMessage = (language="en") => ({
+    en:"This phone number may be incomplete or unusual. Check it, or select OK to submit it for our team to verify.",
+    fr:"Ce numéro semble incomplet ou inhabituel. Vérifiez-le ou choisissez OK pour envoyer votre demande et nous laisser le vérifier.",
+    ar:"قد يكون رقم الهاتف ناقصًا أو غير معتاد. تحقّق منه أو اختر موافق لإرسال الطلب ليتحقق فريقنا منه.",
+    fa:"ممکن است شماره ناقص یا نامعمول باشد. آن را بررسی کنید یا برای ارسال و بررسی توسط تیم ما تأیید کنید.",
+    ru:"Номер может быть неполным или необычным. Проверьте его или нажмите OK, чтобы отправить заявку для проверки.",
+    es:"El número puede estar incompleto o ser inusual. Revíselo o pulse Aceptar para enviarlo y que nuestro equipo lo compruebe.",
+    zh:"号码可能不完整或格式异常，请核对，或点击确定提交，由销售核实。"
+  }[String(language).split("-")[0]] || "This phone number may be incomplete or unusual. Check it, or select OK to submit it for our team to verify.");
+  return { normalize, countries, digits, pattern, errorMessage, review, usernameValid, reviewMessage };
 });

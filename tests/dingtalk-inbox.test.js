@@ -253,3 +253,25 @@ test("warm Lambda invocations refresh the notification store token", async () =>
     else globalThis.netlifyBlobsContext = oldGlobal;
   }
 });
+
+test("sales manual pending phone notification preserves original but never presents it as a dialable number",async()=>{
+ const original=global.fetch;const calls=[];
+ global.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({errcode:0,task_id:123})};};
+ try{
+  const {notifyInquiry}=require("../netlify/lib/dingtalk-inquiry");
+  const lead={id:"MAN-review-fixture",sourceChannel:"sales_self_entry",assignedTo:"fixture",whatsappReview:"pending",rawWhatsapp:"+225 00000000",whatsapp:"",name:"Fixture"};
+  await notifyInquiry(lead,"mock");
+  await notifyInquiry({...lead,whatsappUsername:"@FixtureBuyer",replyChannel:"whatsapp"},"mock");
+  await notifyInquiry({...lead,email:"fixture@example.invalid",replyChannel:"email"},"mock");
+  for(const body of calls){
+    const card=body.msg.action_card;
+    assert.match(card.title,/销售自主录入/);
+    assert.match(card.markdown,/原号码（待核实）/);
+    assert.match(card.markdown,/\+225 00000000/);
+    assert.ok(card.single_url.endsWith("?inquiry=MAN-review-fixture"));
+    assert.ok(!card.markdown.includes("WhatsApp：+225"));
+  }
+  assert.match(calls[1].msg.action_card.markdown,/@FixtureBuyer/);
+  assert.match(calls[2].msg.action_card.markdown,/fixture@example.invalid/);
+ }finally{global.fetch=original;}
+});

@@ -147,19 +147,19 @@ async function openInquiry() {
         chat.textContent = phone.direct ? "打开客户 WhatsApp" : "用 +" + phone.callingCode + " 打开 WhatsApp";
         if (!phone.direct) message.textContent += "。建议号码：" + target + "。请核对后再打开。";
       } else {
-        message.textContent += "。请核对国际区号后联系客户。";
+        message.textContent += phone.needsReview ? "。号码待核实，未自动补区号。" : "。请核对国际区号后联系客户。";
       }
     }
     username = item.whatsappUsername || "";
-    if (username && !phone) {
+    if (username && (!phone || phone.needsReview)) {
       copy.hidden = false;
-      copy.textContent = "复制 WhatsApp 账号";
+      if (!phone) copy.textContent = "复制 WhatsApp 账号";
       if (item.usernameUrl) {
         webChat.href = item.usernameUrl;
         webChat.textContent = "打开客户 WhatsApp";
         webChat.hidden = false;
       }
-      message.textContent = "客户的 WhatsApp 账号：" + username;
+      message.textContent += (phone ? "；可使用 WhatsApp 账号：" : "客户的 WhatsApp 账号：") + username;
     }
     if (item.email) {
       emailReply.href = "mailto:" + encodeURIComponent(item.email);

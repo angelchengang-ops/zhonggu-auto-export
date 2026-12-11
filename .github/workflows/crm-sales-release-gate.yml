@@ -1,7 +1,7 @@
 name: CRM sales release gate
 on:
   push:
-    branches: ['crm/sales-manual-entry-20261211']
+    branches: ['crm/sales-manual-entry-20261211','crm/manual-phone-review-20261211']
   pull_request:
     branches: [main]
     paths:
@@ -31,3 +31,6 @@ jobs:
         run: npx playwright install chromium
       - name: Test desktop and mobile CRM form against mock APIs
         run: node tests/crm-sales-browser.cjs
+
+      - name: Verify all built public inquiry forms on desktop and mobile
+        run: node tests/public-inquiry-browser.cjs

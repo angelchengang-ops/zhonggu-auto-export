@@ -1049,7 +1049,7 @@ const buildInquiryPayload = (form, formData) => {
   const port = formDataValue(formData, "destinationPort", "port", "destination_port", "destination");
   const budget = formDataValue(formData, "budget", "budgetPerUnit", "budget_per_unit", "totalBudget", "total_budget");
   const callingCode = normalizeCallingCode(formDataValue(formData, "calling_code", "country_code", "dial_code"));
-  const phoneNumber = normalizePhoneNumber(formDataValue(formData, "phone_number", "national_phone", "whatsapp_number"));
+  const phoneNumber = formDataValue(formData, "phone_number", "national_phone", "whatsapp_number");
   const whatsapp = buildInternationalWhatsapp(formData);
   return {
     name: formDataValue(formData, "name", "fullName", "contact_name"),
@@ -1060,7 +1060,8 @@ const buildInquiryPayload = (form, formData) => {
     interestedModel: vehicle,
     budget,
     whatsapp,
-    replyChannel: formDataValue(formData, "replyChannel"),
+    replyChannel: formDataValue(formData, "replyChannel") === "whatsapp_username" ? "whatsapp" : formDataValue(formData, "replyChannel"),
+    whatsappUsername: formDataValue(formData,"whatsappUsername"),
     quantity: formDataValue(formData, "quantity", "qty"),
     fobOrCif: formDataValue(formData, "fobOrCif", "quoteType", "fob_cif", "fob_or_cif"),
     callingCode,
@@ -1230,7 +1231,7 @@ const ensureWhatsappPhoneFields = (form, fields) => {
       // The fixed synthetic identity is only usable in marked mode; server
       // authentication and exact daily lookup still gate every test write.
       const fixedTestIdentity = dailyTestId() && phone.value === "0000000000";
-      phone.setCustomValidity(!phone.value || parsed || fixedTestIdentity ? "" : (window.ZhongguPhone?.errorMessage(document.documentElement.lang) || "Phone validation unavailable. Please reload the page."));
+      phone.setCustomValidity(!phone.value || parsed || fixedTestIdentity || (!dailyTestId() && window.ZhongguPhone?.review(phone.value,callingSelect?.value).status==="pending") ? "" : (window.ZhongguPhone?.errorMessage(document.documentElement.lang) || "Phone validation unavailable. Please reload the page."));
     };
     phone.addEventListener("input", validate);
     phone.addEventListener("change", validate);
@@ -1410,6 +1411,11 @@ const bindInquiryForms = () => {
       try {
         const crmPayload = await prepareDailyTestPayload(buildInquiryPayload(form, formData));
         if (!crmPayload.is_test) {
+          const raw=crmPayload.phoneNumber;
+          if(crmPayload.replyChannel==="whatsapp" && raw && !crmPayload.whatsapp && window.ZhongguPhone?.review(raw,crmPayload.callingCode).status==="pending"){
+            if(!window.confirm(window.ZhongguPhone.reviewMessage(document.documentElement.lang))){form.dataset.submitting="false";if(submitButton){submitButton.disabled=false;submitButton.textContent=originalLabel;}return;}
+            crmPayload.confirmUnverifiedPhone=true;
+          }
           form.dataset.submissionId ||= crypto.randomUUID();
           crmPayload.submissionId = form.dataset.submissionId;
         }

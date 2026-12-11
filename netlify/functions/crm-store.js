@@ -171,10 +171,16 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
   const vehicle = firstValue(body.vehicle, body.car_type, body.interestedModel, body.interested_model, body.model, body.car, body.requirement);
   const destinationPort = firstValue(body.destinationPort, body.destination_port, body.port, body.destination);
   const fobOrCif = firstValue(body.fobOrCif, body.fob_or_cif, body.fobCif, body.quoteType, body.quote_type);
-  const whatsapp = normalizeWhatsapp(body);
+  let whatsapp = normalizeWhatsapp(body);
   const requestedSource = clean(options.sourceType || body.sourceType || body.source_type || body.source).toLowerCase();
   const isClick = options.kind === "whatsapp_click" || requestedSource === "whatsapp_click" || clean(body.eventType || body.event_type).toLowerCase().includes("click");
   const isManual = options.kind === "manual" || requestedSource === "manual";
+  const review = !isClick && ["pending","format_valid"].includes(body.whatsappReview) ? body.whatsappReview : "";
+  if(review){
+    const raw=clean(body.rawWhatsapp);
+    const phone=review==="format_valid" && require("../../scripts/lib/phone").normalize(raw);
+    whatsapp={...whatsapp,rawWhatsapp:raw,whatsapp:phone?phone.number.slice(1):""};
+  }
   const source = isClick ? "whatsapp_click" : isManual ? "manual" : "website_form";
   const sourceType = isClick ? "whatsapp_click" : isManual ? "manual" : "website";
   const sourceUrl = firstValue(body.sourceUrl, body.source_url, body.pageUrl, body.page_url, body.url, getHeader(event.headers, "referer"));
@@ -202,6 +208,7 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     market: firstValue(body.market, body.market_region, body.market_country) || "Other",
     whatsapp: whatsapp.whatsapp,
     rawWhatsapp: whatsapp.rawWhatsapp,
+    ...(review?{whatsappReview:review}:{}),
     whatsappUsername: whatsapp.whatsappUsername,
     countryCode: firstValue(body.countryCode, body.callingCode, body.calling_code),
     whatsappLocal: firstValue(body.whatsappLocal, body.phoneNumber, body.phone_number),
@@ -383,19 +390,19 @@ const createLead = async (body, event = {}, options = {}) => {
     if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
   if (!lead.is_test && lead.submissionId) {
-    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
+    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && (lead.whatsappReview!=="pending" || (item.whatsappReview==="pending" && item.rawWhatsapp===lead.rawWhatsapp && item.countryCode===lead.countryCode)) && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
     if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
   if (options.manualActor) {
     const marked = await markedIds();
-    const digits = v=>String(v||"").replace(/^00/,"").replace(/\D/g,"");
+    const digits = v=>require("../../scripts/lib/phone").digits(v).trim().replace(/^00/,"").replace(/\D/g,"");
     const username = v=>String(v||"").trim().replace(/^@/,"").toLowerCase();
     const email = v=>String(v||"").trim().toLowerCase();
-    const phone = digits(lead.whatsapp);
+    const phone = digits(lead.whatsapp || (lead.whatsappReview==="pending"?lead.rawWhatsapp:""));
     const handle = username(lead.whatsappUsername);
     const mail = email(lead.email);
     const matches = existing.filter(item=>!item.is_test && !marked.has(item.id) && sourceTypeOf(item)!=="whatsapp_click" && (
-      (phone && digits(item.whatsapp)===phone) ||
+      (phone && digits(item.whatsapp || (item.whatsappReview==="pending"?item.rawWhatsapp:""))===phone) ||
       (handle && username(item.whatsappUsername)===handle) ||
       (mail && email(item.email)===mail)
     ));
@@ -456,6 +463,15 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {
     if (Object.prototype.hasOwnProperty.call(patch, field)) next[field] = clean(patch[field]);
   });
+  if(current.whatsappReview && Object.prototype.hasOwnProperty.call(patch,"whatsapp")){
+    const raw=clean(patch.whatsapp);
+    const folded=require("../../scripts/lib/phone").digits(raw);
+    const phone=/^(?:\+|00)/.test(folded)?require("../../scripts/lib/phone").normalize(folded):null;
+    if(raw && !phone)throw Object.assign(new Error("请核实后填写有效国际号码"),{statusCode:400});
+    next.rawWhatsapp=raw; next.whatsapp=phone?.number||""; next.whatsappReview=phone?"format_valid":"";
+    next.countryCode=phone?.callingCode||"";next.whatsappLocal=phone?.nationalNumber||"";next.phoneCountry=phone?.country||"";
+    next.replyChannel=phone||next.whatsappUsername?"whatsapp":next.email?"email":"";
+  }
   if (Object.prototype.hasOwnProperty.call(patch, "assignedTo")) {
     if (patch.onlyIfUnassigned && current.assignedTo) throw Object.assign(new Error("这条询盘已分配，请刷新后查看当前负责人。"), { statusCode: 409 });
     next.assignedTo = normalizeAssignedTo(patch.assignedTo);
@@ -699,6 +715,7 @@ const toCsv = (items = []) => {
   const rows = items.map((item) => headers.map((key) => {
     if (key === "notes") return escapeCsv((item.notes || []).map((note) => `${note.createdAt || ""} ${note.authorName || ""}: ${note.text || ""}`).join(" | "));
     if (key === "assignedTo") return escapeCsv(assignedName(item.assignedTo));
+    if (key === "whatsapp" && item.whatsappReview==="pending") return escapeCsv(item.rawWhatsapp);
     return escapeCsv(item[key]);
   }).join(","));
   return `\ufeff${headers.join(",")}\n${rows.join("\n")}${rows.length ? "\n" : ""}`;

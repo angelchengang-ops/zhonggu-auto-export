@@ -38,6 +38,7 @@
   };
   const language = () => (document.documentElement.lang || "en").toLowerCase().split("-")[0];
   const copy = (text) => translations[text]?.[language()] || text;
+  const usernameLabel=()=>({fr:'Nom d’utilisateur WhatsApp (facultatif)',ar:'اسم مستخدم واتساب (اختياري)',fa:'نام کاربری واتساپ (اختیاری)',ru:'Имя пользователя WhatsApp (необязательно)',es:'Usuario de WhatsApp (opcional)',zh:'WhatsApp 用户名（选填）'})[language()]||'WhatsApp username (optional)';
   const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
   const FALLBACK_VEHICLE = "Vehicles from Zhonggu Auto Export";
   const FALLBACK_VEHICLE_DISPLAY = "General Vehicle Inquiry";
@@ -304,6 +305,7 @@
             <label class="zg-wa-field">${copy("Name")} <input name="name" autocomplete="name" required></label>
             <label class="zg-wa-field">${copy("Country / Region")} <input name="country" autocomplete="country-name" required></label>
             <label class="zg-wa-field zg-wa-span">WhatsApp <div class="zg-wa-phone-row"><input type="text" name="leadCountryCode" aria-label="${copy('Country calling code')}" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="+86" required><input type="text" name="leadWhatsappLocal" aria-label="${copy('Your WhatsApp number')}" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="tel" placeholder="${copy("Your WhatsApp number")}" required></div><div class="zg-wa-code-shortcuts" aria-label="${copy("Common country codes")}"><span>${copy("Common country codes")}</span>${commonCountryCodeButtonsHtml()}</div><small>${copy("The phone code may differ from your country or delivery market.")}</small></label>
+            <label class="zg-wa-field zg-wa-span">${usernameLabel()} <input name="whatsappUsername" placeholder="@username" maxlength="36" dir="ltr"></label>
             <label class="zg-wa-field zg-wa-span">${copy("Vehicle / Requirement")} <input name="vehicle" required></label>
             <label class="zg-wa-field zg-wa-span">${copy("Message")} <textarea name="message" maxlength="1000" placeholder="${copy("Please send FOB prices and shipping options.")}"></textarea></label>
           </div>
@@ -445,17 +447,18 @@
     const required = [
       ["name", copy("Please enter your name.")],
       ["country", copy("Please enter your country.")],
-      ["leadWhatsappLocal", copy("Please select country code and enter your WhatsApp number.")],
       ["vehicle", copy("Please enter the vehicle model.")]
     ];
     for (const [name, message] of required) {
       if (!normalize(data[name])) return fieldError(name, message);
     }
-    const whatsappParts = buildWhatsappParts(data.leadCountryCode, data.leadWhatsappLocal);
-    if (!whatsappParts.countryCode || !whatsappParts.whatsappLocal || whatsappParts.whatsappLocal.length < 5) return fieldError("leadWhatsappLocal", copy("Please select country code and enter your WhatsApp number."));
-    if (!/^\d{8,15}$/.test(whatsappParts.whatsapp)) return fieldError("leadWhatsappLocal", copy("Please enter a valid WhatsApp number with country code."));
-    form.elements.leadCountryCode.value = whatsappParts.countryCode;
-    form.elements.leadWhatsappLocal.value = whatsappParts.whatsappLocal;
+    const raw=normalize(data.leadWhatsappLocal), handle=normalize(data.whatsappUsername);
+    if(!raw&&!handle)return fieldError("leadWhatsappLocal",copy("Please select country code and enter your WhatsApp number."));
+    if(handle&&!window.ZhongguPhone?.usernameValid(handle))return fieldError("whatsappUsername",usernameLabel()+": @username");
+    const review=raw?window.ZhongguPhone?.review(raw,data.leadCountryCode):null;
+    if(raw&&(!review||review.status==="invalid"))return fieldError("leadWhatsappLocal",copy("Please enter a valid WhatsApp number with country code."));
+    if(review?.status==="pending"&&!window.confirm(window.ZhongguPhone.reviewMessage(document.documentElement.lang)))return;
+    const whatsappParts=buildWhatsappParts(data.leadCountryCode,raw);
     ui.status.textContent = "";
     ui.status.classList.remove("is-error");
     isSubmitting = true;
@@ -464,9 +467,12 @@
     const payload = {
       name: data.name,
       submissionId: activeContext.submissionId || (activeContext.submissionId = crypto.randomUUID()),
-      countryCode: whatsappParts.countryCode,
-      whatsappLocal: whatsappParts.whatsappLocal,
-      rawWhatsapp: whatsappParts.rawWhatsapp,
+      countryCode: whatsappParts.countryCode || data.leadCountryCode,
+      whatsappLocal: whatsappParts.whatsappLocal || raw,
+      rawWhatsapp: whatsappParts.rawWhatsapp || raw,
+      whatsappUsername:handle,
+      replyChannel:"whatsapp",
+      ...(review?.status==="pending"?{confirmUnverifiedPhone:true}:{}),
       whatsapp: whatsappParts.whatsapp,
       country: data.country,
       vehicle: data.vehicle,
