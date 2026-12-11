@@ -23,10 +23,10 @@ test('authorized synthetic email is retained, notification suppressed, and canno
  await assert.rejects(()=>store.updateLead(r.id,{assignedTo:'isolated_qa_sales'}),/read-only/);
  }finally{if(old)process.env.ZHONGGU_SYNTHETIC_LEAD_SECRET=old;else delete process.env.ZHONGGU_SYNTHETIC_LEAD_SECRET;}
 });
-test('email notification opens its exact DingTalk detail and WhatsApp notification opens the chat',async()=>{
+test('email and WhatsApp notifications each open their own CRM inquiry',async()=>{
  const original=global.fetch,calls=[];global.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({errcode:0,task_id:123})};};
  try{const transport=require('../netlify/lib/dingtalk-inquiry');await transport.notifyInquiry({...base,id:'QA-EMAIL'},'unit-only','a'.repeat(64));await transport.notifyInquiry({id:'QA-WA',whatsapp:'12133734253'},'unit-only');
- assert.equal(calls[0].msg.action_card.single_url,'eapp://pages/detail/index?ref='+'a'.repeat(64));assert.match(calls[0].msg.action_card.markdown,/qa-a@example.invalid/);assert.equal(calls[1].msg.action_card.single_url,'https://wa.me/12133734253');
+ assert.equal(calls[0].msg.action_card.single_url,'https://zhongguauto.com/admin/inquiries.html?inquiry=QA-EMAIL');assert.match(calls[0].msg.action_card.markdown,/qa-a@example.invalid/);assert.equal(calls[1].msg.action_card.single_url,'https://zhongguauto.com/admin/inquiries.html?inquiry=QA-WA');
  }finally{global.fetch=original;}
 });
 

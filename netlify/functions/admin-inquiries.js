@@ -47,7 +47,7 @@ exports.handler = async (event) => {
 
   if (path.endsWith("/export.csv")) return require("./admin-export-inquiries").handler(event);
   if (event.httpMethod === "GET") {
-    const result = await readLeads({ syncForms: user.role === "admin" && url.searchParams.get("is_test") !== "true" });
+    const result = await readLeads({ syncForms: !parts.length && user.role === "admin" && url.searchParams.get("is_test") !== "true" });
     const items = user.role === "admin" ? result.items : result.items.filter(item => item.assignedTo === user.id && !item.is_test);
     const formsImport = user.role === "admin" ? result.formsImport : undefined;
     const filtered = filterLeads(items, url.searchParams);
@@ -111,7 +111,7 @@ exports.handler = async (event) => {
       await security.audit(event,user,email ? "打开邮件草稿" : "打开 WhatsApp",id);
       return json(200,{success:true,ok:true,url,inquiry:current,item:current});
     }
-    const patch = action === "assign" ? { assignedTo: body.assignedTo ?? body.userId ?? body.salesId ?? "" }
+    const patch = action === "assign" ? { assignedTo: body.assignedTo ?? body.userId ?? body.salesId ?? "", onlyIfUnassigned: body.onlyIfUnassigned === true }
       : action === "status" ? { status: body.status }
       : action === "note" ? { note: body.note }
       : body;

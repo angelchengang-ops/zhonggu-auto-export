@@ -65,6 +65,11 @@
         }
         sessionStorage.setItem("zhonggu_admin_user", JSON.stringify(data.user));
         const ref=new URLSearchParams(location.search).get("assignment");
+        const inquiry=new URLSearchParams(location.search).get("inquiry");
+        if (inquiry && /^[\w-]{1,128}$/.test(inquiry)) {
+          window.location.replace("/admin/inquiries.html?inquiry="+encodeURIComponent(inquiry));
+          return;
+        }
         window.location.href = /^[a-f0-9]{64}$/.test(ref||"") ? "/admin/assigned.html?ref="+ref : "/admin/index.html";
       } catch (error) {
         status.textContent = error.message || "登录失败，请重试。";

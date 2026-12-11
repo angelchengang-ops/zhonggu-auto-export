@@ -414,6 +414,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
     if (Object.prototype.hasOwnProperty.call(patch, field)) next[field] = clean(patch[field]);
   });
   if (Object.prototype.hasOwnProperty.call(patch, "assignedTo")) {
+    if (patch.onlyIfUnassigned && current.assignedTo) throw Object.assign(new Error("这条询盘已分配，请刷新后查看当前负责人。"), { statusCode: 409 });
     next.assignedTo = normalizeAssignedTo(patch.assignedTo);
     if (current.assignedTo !== next.assignedTo) next.assignmentVersion = crypto.randomUUID();
     next.assignedName = assignedName(next.assignedTo);
