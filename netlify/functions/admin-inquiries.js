@@ -103,13 +103,13 @@ exports.handler = async (event) => {
       ));
       if(matches.length){
         const own=matches.every(item=>item.assignedTo===user.id);
-        return json(409,{success:false,message:own?"该客户已在你的线索中，请搜索已有记录。":"该客户已存在，请联系管理员处理。"});
+        return json(409,{success:false,message:own?"该客户已在你的线索中，已定位已有记录。":"该客户已存在，请联系管理员处理。",...(own&&matches.length===1?{existingId:matches[0].id}:{})});
       }
       input={...input,sourceChannel:"sales_self_entry",assignedTo:user.id,status:"new"};
     }
     const saved = await createLead({ ...input, source: "manual", sourceType: "manual", assignedTo: input.assignedTo || "" }, event, { kind: "manual" });
     if(salesCreate){
-      await security.audit(event,user,"销售自主录入",saved.lead.id);
+      await security.audit(event,user,"新增询盘",saved.lead.id,{sourceChannel:"sales_self_entry"});
       try { await require("../lib/dingtalk-outbox").queueInquiry(saved.lead,event); notification={state:"queued_or_processed"}; }
       catch { notification={state:"unconfirmed"}; }
     }else{
