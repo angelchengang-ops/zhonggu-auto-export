@@ -183,7 +183,7 @@ exports.handler = async (event) => {
       console.error("[inquiries] blobs write failed", { source: lead.source, sourceType: lead.sourceType, error: error.message });
       // A failed/uncertain primary write must not create a second ordinary lead
       // through a separate Forms channel. The client can retry the same request.
-      return json(500, {
+      return json(error.statusCode || 500, {
         ok: false,
         success: false,
         stored: false,

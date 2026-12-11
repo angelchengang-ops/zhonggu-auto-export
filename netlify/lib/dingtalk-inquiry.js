@@ -66,15 +66,17 @@ async function identifyInboxOwner(code) { return await identifyMember(code) === 
 
 async function notifyInquiry(lead, token) {
   const phone = String(lead.whatsapp || "");
+  const selfEntry = lead.sourceChannel === "sales_self_entry";
+  const username = selfEntry && /^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(lead.whatsappUsername||"")) ? lead.whatsappUsername : "";
   const byEmail = lead.replyChannel === "email" || (!phone && lead.email);
   if (byEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(lead.email || ""))) throw new Error("Invalid email");
-  if (!byEmail && !/^[1-9][0-9]{6,14}$/.test(phone)) throw new Error("Invalid WhatsApp number");
+  if (!byEmail && !username && !/^[1-9][0-9]{6,14}$/.test(phone)) throw new Error("Invalid WhatsApp number");
 
   const sourcing = lead.sourceEntry === "car_sourcing";
   if (!/^[\w-]{1,128}$/.test(lead.id || "")) throw new Error("Missing inquiry ID");
 
   const vehicle = cardText(String(lead.vehicle || "").replace(/^Car Sourcing(?: · |$)/, ""), 120);
-  const heading = sourcing ? "二手车撮合" : "中谷网站新询盘";
+  const heading = selfEntry ? "销售自主录入" : sourcing ? "二手车撮合" : "中谷网站新询盘";
   const cardHeading = sourcing && vehicle ? heading + "｜" + vehicle : heading;
   const message = sourcing
     ? String(lead.message || "").replace(/^Listing: [^\r\n]*(?:\r?\n|$)/, "")
@@ -86,7 +88,8 @@ async function notifyInquiry(lead, token) {
     "车型：" + (cardText(lead.vehicle, 120) || "未填写"),
     ...(sourcing && lead.destinationPort ? ["目的港：" + cardText(lead.destinationPort, 80)] : []),
     "留言：" + (cardText(message, 320) || "未填写"),
-    byEmail ? (sourcing ? "回复方式：邮箱 · " : "Email：") + cardText(lead.email, 254) : "WhatsApp：+" + phone,
+    byEmail ? (sourcing ? "回复方式：邮箱 · " : "Email：") + cardText(lead.email, 254) : phone ? "WhatsApp：+" + phone : "WhatsApp 账号：" + cardText(username,36),
+    ...(selfEntry ? ["录入销售："+cardText(lead.assignedTo,80)] : []),
     "编号：" + id
   ];
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
