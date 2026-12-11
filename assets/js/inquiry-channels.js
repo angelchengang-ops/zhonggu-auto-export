@@ -37,6 +37,12 @@
     const w = copy(), email = field(form,'email',w[3],'email');
     const emailSpan=email.closest('label')?.querySelector('span');if(emailSpan)emailSpan.textContent=w[3];
     const phone = form.elements.namedItem('phone_number'), code = form.elements.namedItem('calling_code');
+    const usernameTitles={en:'WhatsApp username',fr:'Nom d’utilisateur WhatsApp',ar:'اسم مستخدم واتساب',fa:'نام کاربری واتساپ',ru:'Имя пользователя WhatsApp',es:'Usuario de WhatsApp',zh:'WhatsApp 用户名'};
+    const usernameTitle=()=>usernameTitles[language()]||usernameTitles.en;
+    const username=field(form,'whatsappUsername',usernameTitle(),'text');
+    username.placeholder='@username';username.maxLength=36;username.autocomplete='off';username.dir='ltr';
+    username.addEventListener('input',()=>username.setCustomValidity(username.value&&!window.ZhongguPhone?.usernameValid(username.value)?usernameTitle()+': @username':''));
+    
     if (form.dataset.sourceEntry !== "car_sourcing") {
       const quantity = field(form,'quantity',w[5],'number'); quantity.min = '1'; quantity.step = '1';
       let quote = form.elements.namedItem('fobOrCif') || form.elements.namedItem('quoteType');
@@ -60,13 +66,16 @@
     }
     const label=document.createElement('label'), span=document.createElement('span'), select=document.createElement('select');
     span.textContent=w[2];select.name='replyChannel';select.required=true;
-    select.add(new Option(w[3],'email'));select.add(new Option(w[4],'whatsapp'));select.value='whatsapp';
+    select.add(new Option(w[3],'email'));select.add(new Option(w[4],'whatsapp'));select.add(new Option(usernameTitle(),'whatsapp_username'));select.value='whatsapp';
     label.append(span,select);(form.querySelector('.inquiry-fields')||form).prepend(label);
     const update=()=>{
-      const useEmail=select.value==='email'; email.required=useEmail; email.disabled=!useEmail;
+      const useEmail=select.value==='email', useUsername=select.value==='whatsapp_username', usePhone=!useEmail&&!useUsername;
+      email.required=useEmail; email.disabled=!useEmail;
       if(email.closest('label')) email.closest('label').hidden=!useEmail;
-      for(const input of [phone,code]) if(input){input.disabled=useEmail;input.required=!useEmail;input.setCustomValidity('');if(input.closest('label'))input.closest('label').hidden=useEmail;}
-      if(phone&&!useEmail)phone.dispatchEvent(new Event('change'));
+      username.disabled=!useUsername;username.required=useUsername;username.setCustomValidity('');username.closest('label').hidden=!useUsername;
+      if(useUsername)username.dispatchEvent(new Event('input'));
+      for(const input of [phone,code]) if(input){input.disabled=!usePhone;input.required=usePhone && input===phone;input.setCustomValidity('');if(input.closest('label'))input.closest('label').hidden=!usePhone;}
+      if(phone&&usePhone)phone.dispatchEvent(new Event('change'));
     };
     select.addEventListener('change',update);update();
     form.addEventListener('input',()=>{form.dataset.draftStarted='true';});
@@ -168,7 +177,7 @@
           : w[0];
       }
       for(const [name,title] of [['replyChannel',w[2]],['email',w[3]],['quantity',w[5]],['fobOrCif',w[6]]]){const span=f.querySelector(`[name="${name}"]`)?.closest('label')?.querySelector('span');if(span&&span.textContent!==title)span.textContent=title;}
-      const options=f.querySelector('[name="replyChannel"]')?.options;if(options){options[0].textContent=w[3];options[1].textContent=w[4];}
+      const options=f.querySelector('[name="replyChannel"]')?.options;if(options){options[0].textContent=w[3];options[1].textContent=w[4];const title=({en:'WhatsApp username',fr:'Nom d’utilisateur WhatsApp',ar:'اسم مستخدم واتساب',fa:'نام کاربری واتساپ',ru:'Имя пользователя WhatsApp',es:'Usuario de WhatsApp',zh:'WhatsApp 用户名'})[language()]||'WhatsApp username';if(options[2])options[2].textContent=title;const span=f.querySelector('[name="whatsappUsername"]')?.closest('label')?.querySelector('span');if(span)span.textContent=title;}
       const lang=document.documentElement.lang.split('-')[0];
       const phoneWords={fr:['Indicatif WhatsApp','Numéro WhatsApp'],ar:['رمز دولة واتساب','رقم واتساب'],ru:['Код страны WhatsApp','Номер WhatsApp'],es:['Prefijo de WhatsApp','Número de WhatsApp'],fa:['کد کشور واتساپ','شماره واتساپ']}[lang];
       const codeSelect=f.querySelector('[name="calling_code"]');if(codeSelect?.options[0])codeSelect.options[0].textContent=({ar:'اختر رمز الدولة',fr:'Choisir un indicatif',ru:'Выберите код страны',es:'Seleccione el prefijo',fa:'کد کشور را انتخاب کنید'})[lang]||'Select country code';

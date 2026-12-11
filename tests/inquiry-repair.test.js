@@ -154,3 +154,22 @@ test('only the fixed morning-test identity is exempt from client number validati
     ensure(form,{});assert.equal(phone.error==='',accepted,marker+':'+value);
   }
 });
+
+test("public unusual numbers require consent and retain original without a dialable number; username supported",async()=>{
+ const r={name:"Public review fixture",country:"Ivory Coast",vehicle:"Fixture",replyChannel:"whatsapp"};
+ const raw="+225 00001234";
+ const warn=await handler(event({...r,whatsapp:raw}));
+ assert.equal(warn.statusCode,400);
+ const saved=await handler(event({...r,whatsapp:raw,confirmUnverifiedPhone:true,submissionId:"44862ba2-fd01-4d85-b04d-c1b5af6eaf61"}));
+ assert.equal(saved.statusCode,200,saved.body);
+ const lead=JSON.parse(saved.body).lead;
+ assert.equal(lead.whatsappReview,"pending");
+ assert.equal(lead.rawWhatsapp,raw);assert.equal(lead.whatsapp,"");
+ assert.equal(lead.country,"Ivory Coast");
+ const again=JSON.parse((await handler(event({...r,whatsapp:raw,confirmUnverifiedPhone:true,submissionId:"44862ba2-fd01-4d85-b04d-c1b5af6eaf61"}))).body);
+ assert.equal(again.id,lead.id);assert.equal(again.results.duplicate,true);
+ for(const value of ["123","abc","0000000000","+1+23456789"])assert.equal((await handler(event({...r,whatsapp:value,confirmUnverifiedPhone:true}))).statusCode,400);
+ const username=await handler(event({...r,whatsappUsername:"@FixturePublicUser"}));assert.equal(username.statusCode,200,username.body);
+ assert.equal(JSON.parse(username.body).lead.whatsappUsername,"@FixturePublicUser");
+ const stored=(await store.readLeads()).items.find(i=>i.id===lead.id);assert.equal(stored.whatsapp,"");assert.equal(stored.whatsappReview,"pending");
+});

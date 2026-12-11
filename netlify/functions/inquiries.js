@@ -36,7 +36,7 @@ const assertLead = (lead, isClickEvent) => {
   if (isClickEvent) return;
   if (!lead.name) throw Object.assign(new Error("Name is required"), { statusCode: 400 });
   if (!lead.country) throw Object.assign(new Error("Country is required"), { statusCode: 400 });
-  if (lead.replyChannel === "email" ? !lead.email : !lead.whatsapp) throw Object.assign(new Error("Selected contact channel is required"), { statusCode: 400 });
+  if (lead.replyChannel === "email" ? !lead.email : !(lead.whatsapp || lead.whatsappUsername || (lead.whatsappReview==="pending" && lead.rawWhatsapp))) throw Object.assign(new Error("Selected contact channel is required"), { statusCode: 400 });
   if (!lead.vehicle) throw Object.assign(new Error("Vehicle is required"), { statusCode: 400 });
 };
 
@@ -110,8 +110,8 @@ exports.handler = async (event) => {
 
   try {
     body = parseBody(event);
-    // Review confirmation is an authenticated manual CRM feature, never a public form option.
-    delete body.whatsappReview; delete body.confirmUnverifiedPhone;
+    // Never accept a caller-supplied stored review state. Recompute it on the server.
+    delete body.whatsappReview;
     const isTest = authorizeSynthetic(event, body);
     const markedTestUrl = [getHeader(event.headers, "referer"), body.sourceUrl, body.source_url, body.pageUrl, body.page_url]
       .some(value => { try { return new URL(value).searchParams.has("daily_test_id"); } catch { return false; } });
@@ -128,9 +128,11 @@ exports.handler = async (event) => {
       const explicit = firstValue(body.replyChannel, body.reply_channel).toLowerCase();
       if (explicit && !["email", "whatsapp"].includes(explicit)) throw Object.assign(new Error("Invalid reply channel"), { statusCode: 400 });
       const suppliedPhone = firstValue(body.whatsapp, body.rawWhatsapp, body.raw_whatsapp, body.phone, body.mobile, body.tel, body.phoneNumber, body.phone_number, body.whatsappLocal, body.national_phone);
-      const replyChannel = explicit || (suppliedPhone ? "whatsapp" : "email");
+      const username=firstValue(body.whatsappUsername);
+      if(username && !phoneRules.usernameValid(username))throw Object.assign(new Error("Enter a valid WhatsApp username"),{statusCode:400});
+      const replyChannel = explicit || (suppliedPhone || username ? "whatsapp" : "email");
       if ((replyChannel === "email" || email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error("Enter a valid email address"), { statusCode: 400 });
-      body = { ...body, email, replyChannel };
+      body = { ...body, email, replyChannel, whatsappUsername:replyChannel==="whatsapp"?username:"" };
     }
     if (!isClickEvent && !isTest && body.replyChannel !== "email") {
       const code = firstValue(body.callingCode, body.calling_code, body.countryCode, body.country_code, body.dial_code);
@@ -138,9 +140,14 @@ exports.handler = async (event) => {
       const national = firstValue(body.phoneNumber, body.phone_number, body.whatsappLocal, body.national_phone);
       const value = direct || national;
       const phone = phoneRules.normalize(value, code) || (!code && /^\d+$/.test(value) ? phoneRules.normalize('+' + value) : null);
-      if (!phone) throw Object.assign(new Error("Enter a valid phone number with its country calling code"), { statusCode: 400 });
-      body = { ...body, whatsapp: phone.number, rawWhatsapp: phone.formatted, countryCode: phone.callingCode,
-        whatsappLocal: phone.nationalNumber, phoneCountry: phone.country };
+      if(phone){
+        body={...body,whatsapp:phone.number,rawWhatsapp:phone.formatted,countryCode:phone.callingCode,whatsappLocal:phone.nationalNumber,phoneCountry:phone.country};
+      }else if(value && phoneRules.review(value,code).status==="pending" && body.confirmUnverifiedPhone===true){
+        const selected=phoneRules.digits(code).trim();
+        body={...body,whatsapp:"",rawWhatsapp:value,whatsappReview:"pending",countryCode:/^\+?\d{1,3}$/.test(selected)?selected:"",whatsappLocal:value,phoneCountry:""};
+      }else if(value || !body.whatsappUsername){
+        throw Object.assign(new Error("Enter a valid phone number with its country calling code, or confirm an unusual number."),{statusCode:400});
+      }
       // Destination/customer country is deliberately independent of phoneCountry.
     }
     if (!isClickEvent && body.replyChannel === "email") {

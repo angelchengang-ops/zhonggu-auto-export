@@ -175,7 +175,7 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
   const requestedSource = clean(options.sourceType || body.sourceType || body.source_type || body.source).toLowerCase();
   const isClick = options.kind === "whatsapp_click" || requestedSource === "whatsapp_click" || clean(body.eventType || body.event_type).toLowerCase().includes("click");
   const isManual = options.kind === "manual" || requestedSource === "manual";
-  const review = isManual && !isClick && ["pending","format_valid"].includes(body.whatsappReview) ? body.whatsappReview : "";
+  const review = !isClick && ["pending","format_valid"].includes(body.whatsappReview) ? body.whatsappReview : "";
   if(review){
     const raw=clean(body.rawWhatsapp);
     const phone=review==="format_valid" && require("../../scripts/lib/phone").normalize(raw);
@@ -390,7 +390,7 @@ const createLead = async (body, event = {}, options = {}) => {
     if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
   if (!lead.is_test && lead.submissionId) {
-    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
+    const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && (lead.whatsappReview!=="pending" || (item.whatsappReview==="pending" && item.rawWhatsapp===lead.rawWhatsapp && item.countryCode===lead.countryCode)) && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
     if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
   }
   if (options.manualActor) {

@@ -67,8 +67,8 @@ async function identifyInboxOwner(code) { return await identifyMember(code) === 
 async function notifyInquiry(lead, token) {
   const phone = String(lead.whatsapp || "");
   const selfEntry = lead.sourceChannel === "sales_self_entry";
-  const username = selfEntry && /^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(lead.whatsappUsername||"")) ? lead.whatsappUsername : "";
-  const pending=selfEntry && lead.whatsappReview==="pending";
+  const username = /^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(lead.whatsappUsername||"")) ? lead.whatsappUsername : "";
+  const pending=lead.whatsappReview==="pending";
   const byEmail = lead.replyChannel === "email" || (!phone && !username && lead.email);
   if (byEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(lead.email || ""))) throw new Error("Invalid email");
   if (!pending && !byEmail && !username && !/^[1-9][0-9]{6,14}$/.test(phone)) throw new Error("Invalid WhatsApp number");
@@ -90,7 +90,7 @@ async function notifyInquiry(lead, token) {
     ...(sourcing && lead.destinationPort ? ["目的港：" + cardText(lead.destinationPort, 80)] : []),
     "留言：" + (cardText(message, 320) || "未填写"),
     byEmail ? (sourcing ? "回复方式：邮箱 · " : "Email：") + cardText(lead.email, 254) : phone ? "WhatsApp：+" + phone : username ? "WhatsApp 账号：" + cardText(username,36) : "联系方式待核实",
-    ...(pending?["原号码（待核实）："+cardText(lead.rawWhatsapp,40)]:[]),
+    ...(pending?["原号码（待核实）："+cardText(lead.rawWhatsapp,40),...(lead.countryCode?["客户选择区号："+cardText(lead.countryCode,8)]:[])]:[]),
     ...(selfEntry ? ["录入销售："+cardText(lead.assignedTo,80)] : []),
     "编号：" + id
   ];
