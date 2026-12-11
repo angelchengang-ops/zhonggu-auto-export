@@ -70,7 +70,8 @@ exports.handler = async (event) => {
     await security.audit(event,user,enabled ? "标记为测试" : "恢复为正式询盘",parts[0]);
     return json(200, {success:true});
   }
-  if (user.role !== "admin") {
+  const salesCreate = user.role === "sales" && event.httpMethod === "POST" && parts.length === 0;
+  if (user.role !== "admin" && !salesCreate) {
     const action = parts[1];
     if (!parts[0] || !["POST","PATCH"].includes(event.httpMethod) || !["note","status","contact-email","contact-whatsapp"].includes(action)) {
       return json(403, { success: false, message: "销售仅可跟进已分配的询盘" });
@@ -82,9 +83,39 @@ exports.handler = async (event) => {
     if (body.is_test || body.isTest || body.test_id || body.testId) return json(403, { ok: false, error: "Use the authenticated isolated test channel" });
     if (body.whatsappUsername && !/^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(body.whatsappUsername).trim())) return json(400, { error: "请填写完整 WhatsApp 用户名，例如 @Name123" });
     if (body.whatsapp && /[a-z@]/i.test(body.whatsapp)) return json(400, { error: "请将 WhatsApp 账号填入账号栏" });
-    const saved = await createLead({ ...body, source: "manual", sourceType: "manual", assignedTo: body.assignedTo || "" }, event, { kind: "manual" });
-    await afterAssignment(null,saved.lead);
-    await security.audit(event,user,"新增询盘",saved.lead.id);
+    let input = body;
+    if (salesCreate) {
+      // Never trust sales-supplied IDs, owner, state, timestamps or attribution.
+      input = Object.fromEntries(["name","country","whatsapp","whatsappUsername","email","interestedModel","quantity","quoteType","destinationPort","sourceDetail","message"].map(key=>[key,String(body[key]??"").trim()]));
+      const phone = input.whatsapp ? require("../../scripts/lib/phone").normalize(input.whatsapp) : null;
+      if(input.whatsapp && !phone) return json(400,{success:false,message:"请输入带国际区号的有效 WhatsApp 手机号。"});
+      if(input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) return json(400,{success:false,message:"请输入有效邮箱。"});
+      if(!phone && !input.whatsappUsername && !input.email) return json(400,{success:false,message:"请至少填写一种有效联系方式。"});
+      if(phone) input.whatsapp=phone.number;
+      const existing = (await readLeads({syncForms:false})).items;
+      const digits = v=>String(v||"").replace(/^00/,"").replace(/\D/g,"");
+      const username = v=>String(v||"").trim().replace(/^@/,"").toLowerCase();
+      const email = v=>String(v||"").trim().toLowerCase();
+      const matches = existing.filter(item=>!item.is_test && item.source!=="whatsapp_click" && item.sourceType!=="whatsapp_click" && (
+        (phone && digits(item.whatsapp)===digits(phone.number)) ||
+        (input.whatsappUsername && username(item.whatsappUsername)===username(input.whatsappUsername)) ||
+        (input.email && email(item.email)===email(input.email))
+      ));
+      if(matches.length){
+        const own=matches.every(item=>item.assignedTo===user.id);
+        return json(409,{success:false,message:own?"该客户已在你的线索中，请搜索已有记录。":"该客户已存在，请联系管理员处理。"});
+      }
+      input={...input,sourceChannel:"sales_self_entry",assignedTo:user.id,status:"new"};
+    }
+    const saved = await createLead({ ...input, source: "manual", sourceType: "manual", assignedTo: input.assignedTo || "" }, event, { kind: "manual" });
+    if(salesCreate){
+      await security.audit(event,user,"销售自主录入",saved.lead.id);
+      try { await require("../lib/dingtalk-outbox").queueInquiry(saved.lead,event); notification={state:"queued_or_processed"}; }
+      catch { notification={state:"unconfirmed"}; }
+    }else{
+      await afterAssignment(null,saved.lead);
+      await security.audit(event,user,"新增询盘",saved.lead.id);
+    }
     return json(200, { ok: true, success: true, notification, inquiry: saved.lead, item: saved.lead });
   }
 

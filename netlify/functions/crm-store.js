@@ -513,6 +513,7 @@ const buildStats = (items = []) => {
   const countStatus = (status) => customer.filter((item) => normalizeStatus(item.status) === status).length;
   const websiteForm = businessItems.filter(isWebsiteForm).length;
   const manual = businessItems.filter(isManual).length;
+  const salesManual = businessItems.filter(item=>isManual(item) && item.sourceChannel==="sales_self_entry").length;
   const whatsappClicks = businessItems.filter(isWhatsappClick).length;
   const whatsappForms = businessItems.filter(isWhatsappButtonForm).length;
   const stats = {
@@ -543,6 +544,7 @@ const buildStats = (items = []) => {
       websiteForm,
       whatsappForm: whatsappForms,
       manual,
+      salesManual,
       whatsappClickLeads: whatsappClicks,
       whatsappRawClicks: whatsappClicks,
       whatsappConvertedClicks: businessItems.filter((item) => isWhatsappClick(item) && item.converted).length,

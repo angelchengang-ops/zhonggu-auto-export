@@ -112,6 +112,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
         id: lead.id, name: String(lead.name || "").slice(0, 100), country: String(lead.country || "").slice(0, 80),
         vehicle: String(lead.vehicle || "").slice(0, 150), message: String(lead.message || "").slice(0, 500),
         whatsapp: lead.whatsapp, email: lead.email, replyChannel: lead.replyChannel,
+        ...(lead.sourceChannel === "sales_self_entry" ? {sourceChannel:lead.sourceChannel,whatsappUsername:lead.whatsappUsername,assignedTo:lead.assignedTo} : {}),
         ...(lead.sourceEntry === "car_sourcing" ? {
           sourceEntry: lead.sourceEntry, listingUrl: lead.listingUrl, destinationPort: lead.destinationPort
         } : {})
