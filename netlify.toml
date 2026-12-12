@@ -62,3 +62,6 @@
 
 [functions."crm-intake-drain"]
   schedule = "* * * * *"
+
+[[context.production.plugins]]
+  package = "./ops/crm-postgres/preflight"
