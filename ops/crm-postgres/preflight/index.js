@@ -1,0 +1,36 @@
+const {createHash} = require("node:crypto");
+const {isDeepStrictEqual} = require("node:util");
+const {captureSource} = require("../export.cjs");
+const {rpc} = require("../../../netlify/lib/crm-postgres");
+
+// Run once, solely in the authorized production deployment. The copy stays in
+// the private source store. Neither the publish directory nor build logs get customer data.
+module.exports.onPostBuild = async function () {
+  if (process.env.CONTEXT !== "production" || process.env.SITE_NAME !== "zhonggu-auto-export") return;
+  const {getStore} = await import("netlify-notification-blobs");
+  const store = getStore({name:process.env.ZHONGGU_CRM_BLOBS_STORE || "zhonggu-crm", consistency:"strong"});
+  const prefix = "pg-cutover/preflight-20261212/";
+  if (await store.get(prefix+"complete", {type:"json", consistency:"strong"})) return;
+
+  const probe = await rpc({op:"snapshot", scope:{kind:"ids",ids:[]}});
+  if (!Array.isArray(probe.items) || probe.items.length || !probe.version) throw Error("CRM production transport check failed");
+  const source = await captureSource(store);
+  const ids = new Set(source.leads.map(row=>row.id));
+  if (!source.leads.length || ids.size !== source.leads.length || source.leads.some(row=>typeof row.id!=="string" || !row.id)
+      || source.marked.some(id=>!ids.has(id))) throw Error("CRM source identity check failed");
+  const body = JSON.stringify(source);
+  const digest = createHash("sha256").update(body).digest("hex");
+  const key = prefix + "source-" + digest + ".json";
+  await store.setJSON(key,source,{onlyIfNew:true});
+  const saved = await store.get(key,{type:"json",consistency:"strong"});
+  if (!isDeepStrictEqual(saved,source)) throw Error("Private source copy mismatch");
+  const counts = {
+    records:ids.size,
+    assigned:source.leads.filter(row=>row.assignedTo).length,
+    notes:source.leads.reduce((n,row)=>n+(row.notes?.length||0),0),
+    marks:source.marked.length,metadata:Object.keys(source.metadata).length
+  };
+  const receipt={sourceKey:key,sha256:digest,etag:source.etag,counts,at:new Date().toISOString()};
+  await store.setJSON(prefix+"complete",receipt,{onlyIfNew:true});
+  console.log("CRM signed production read OK; private source verified",JSON.stringify(counts));
+};
