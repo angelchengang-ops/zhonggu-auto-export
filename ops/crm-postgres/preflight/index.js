@@ -1,7 +1,7 @@
 const {createHash} = require("node:crypto");
 const {isDeepStrictEqual} = require("node:util");
 const {captureSource} = require("../export.cjs");
-const {rpc, mode} = require("../../../netlify/lib/crm-postgres");
+const {rpc, mode:storageMode} = require("../../../netlify/lib/crm-postgres");
 
 // Run once, solely in the authorized production deployment. The copy stays in
 // the private source store. Neither the publish directory nor build logs get customer data.
@@ -24,7 +24,7 @@ module.exports.onPostBuild = async function () {
     // Compare once while Blobs remains authoritative. This receipt never grants a cutover.
     const key = prefix + "controlled-comparison";
     if (process.env.CRM_STORAGE_MODE !== "controlled" || await store.get(key)) return;
-    if (await mode() !== "blobs") return;
+    if (await storageMode() !== "blobs") return;
     const source = await captureSource(store);
     const target = (await rpc({op:"snapshot", scope:{kind:"all"}})).items;
     const byId = rows => new Map(rows.map(row => [row.id, row]));
