@@ -1,4 +1,5 @@
 """Private, authenticated JSON interface for the existing server-side CRM logic."""
+import gzip
 import hashlib
 import hmac
 import json
@@ -50,7 +51,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, value):
         payload = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
+        encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+        compressed = len(payload) >= 4096 and any(value.strip() == "gzip" for value in encodings)
+        if compressed:
+            payload = gzip.compress(payload, compresslevel=3)
         self.send_response(status)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(payload)))
