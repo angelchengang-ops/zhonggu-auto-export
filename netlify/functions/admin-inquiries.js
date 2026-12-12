@@ -47,7 +47,16 @@ exports.handler = async (event) => {
 
   if (path.endsWith("/export.csv")) return require("./admin-export-inquiries").handler(event);
   if (event.httpMethod === "GET") {
-    const result = await readLeads({ syncForms: !parts.length && user.role === "admin" && url.searchParams.get("is_test") !== "true" });
+    if (!parts.length && url.searchParams.has("page")) {
+      const page = Number(url.searchParams.get("page"));
+      const size = Number(url.searchParams.get("pageSize") ?? 50);
+      if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(size) || size < 1 || size > 100) {
+        return json(400, {success:false, message:"分页参数无效"});
+      }
+      const result = await require("../lib/inquiry-search").pageOfInquiries(user, url.searchParams, page, size);
+      return json(200, {ok:true, success:true, ...result});
+    }
+    const result = await readLeads({id:parts[0]});
     const items = user.role === "admin" ? result.items : result.items.filter(item => item.assignedTo === user.id && !item.is_test);
     const formsImport = user.role === "admin" ? result.formsImport : undefined;
     const filtered = filterLeads(items, url.searchParams);

@@ -22,7 +22,7 @@
     <p><a class="btn" href="/admin/test-inquiries.html">测试记录</a></p>
     <section class="stats" id="stats"></section>
     <section class="panel filter-panel"><div class="tabs" id="tabs"><button class="btn tab active" data-tab="website" type="button">&#32593;&#31449;&#35810;&#30424;&#65288;0&#65289;</button><button class="btn tab" data-tab="manual" type="button">&#25163;&#21160;&#24405;&#20837;&#65288;0&#65289;</button><button class="btn tab" data-tab="whatsapp" type="button">WhatsApp &#28857;&#20987;&#65288;0&#65289;</button><button class="btn tab" data-tab="all" type="button">&#20840;&#37096;&#32447;&#32034;&#65288;0&#65289;</button></div><p id="tabHint" style="margin:0 0 12px;color:#475467;font-weight:700">当前显示网站表单询盘。</p><form class="filters" id="filters"><label class="field"><span>回复渠道</span><select name="replyChannel"><option value="">全部渠道</option><option value="email">邮箱</option><option value="whatsapp">WhatsApp</option></select></label><label class="field"><span>时间范围</span><select name="range"><option value="">全部</option><option value="today">今日</option><option value="yesterday">昨日</option><option value="last7">近 7 天</option><option value="month">本月</option></select></label><label class="field"><span>来源</span><select name="source" id="sourceFilter"><option value="">全部</option><option value="website_form">&#32593;&#31449;&#35810;&#30424;</option><option value="manual">&#25163;&#21160;&#24405;&#20837;</option><option value="email_reply">开发信回复</option><option value="referral">老客户转介绍</option><option value="phone">电话客户</option><option value="exhibition">展会客户</option><option value="other">其他</option><option value="whatsapp_click">WhatsApp 点击</option><option value="codex_validation">测试数据</option></select></label><label class="field"><span>状态</span><select name="status"><option value="">全部</option><option value="whatsapp_click">&#20165;&#28857;&#20987;</option><option value="new">&#26032;&#32447;&#32034;</option><option value="assigned">&#24050;&#20998;&#37197;</option><option value="contacted">&#24050;&#32852;&#31995;</option><option value="quoted">&#24050;&#25253;&#20215;</option><option value="waiting">&#31561;&#24453;&#22238;&#22797;</option><option value="won">&#25104;&#20132;</option><option value="lost">&#22833;&#25928;</option><option value="closed">&#24050;&#20851;&#38381;</option></select></label><label class="field"><span>市场</span><select name="market"><option value="">全部</option><option>Algeria</option><option>West Africa</option><option>Central Asia</option><option>Southeast Asia</option><option>Middle East</option><option>South America</option><option>Russia/CIS</option><option>Used Cars</option><option>Other</option></select></label><label class="field" id="salesField"><span>负责人</span><select name="assignedTo" id="salesFilter"><option value="">全部</option></select></label><label class="field"><span>关键词搜索</span><input class="keyword" name="q" placeholder="姓名 / 国家 / WhatsApp / 车型 / 留言 / 来源页面"></label><button class="btn btn-primary" type="submit">筛选</button><button class="btn" id="resetFilters" type="button">清空</button><button class="btn" id="refresh" type="button">刷新</button></form></section>
-    <section class="workspace"><section class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>客户</th><th>国家 / 市场</th><th>回复联系方式</th><th>车型</th><th>数量</th><th>FOB/CIF</th><th>目的港</th><th>来源</th><th>状态</th><th>负责人</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div><div class="empty" id="empty" hidden>暂无符合条件的线索。</div></section><aside class="panel detail" id="detailPanel"><h2>线索详情</h2><p>请在左侧选择一条线索。</p></aside></section>
+    <section class="workspace"><section class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>客户</th><th>国家 / 市场</th><th>回复联系方式</th><th>车型</th><th>数量</th><th>FOB/CIF</th><th>目的港</th><th>来源</th><th>状态</th><th>负责人</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div><div class="empty" id="empty" hidden>暂无符合条件的线索。</div><nav id="inquiryPager" aria-label="询盘分页" hidden><button type="button" class="btn" id="prevPage">上一页</button> <span id="pageInfo" aria-live="polite"></span> <button type="button" class="btn" id="nextPage">下一页</button></nav></section><aside class="panel detail" id="detailPanel"><h2>线索详情</h2><p>请在左侧选择一条线索。</p></aside></section>
   </main>
   <div class="toast" id="toast"></div>
   <dialog id="assignDialog"><form method="dialog" class="dialog-body"><h2 id="assignTitle" style="margin:0 0 12px;font-size:20px">分配客户</h2><p id="assignCurrent" style="margin-bottom:12px"></p><label class="field"><span>选择新负责人</span><select id="assignSelect"></select></label><div class="dialog-actions"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" id="confirmAssign" value="default">确认分配</button></div></form></dialog>
@@ -215,11 +215,45 @@
     }
     function updateTabCounts(s={}){ const labels={website:"\u7f51\u7ad9\u8be2\u76d8",manual:"\u624b\u52a8\u5f55\u5165",whatsapp:"WhatsApp \u70b9\u51fb",all:"\u5168\u90e8\u7ebf\u7d22"}; const keys={website:"tabs.websiteForm",manual:"tabs.manual",whatsapp:"tabs.whatsappClick",all:"tabs.all"}; document.querySelectorAll(".tab[data-tab]").forEach((button)=>{ const tab=button.dataset.tab; button.textContent=(labels[tab]||tab)+"\uff08"+statValue(s, keys[tab])+"\uff09"; }); }
     async function loadStats(){ if(state.user?.role==="admin") await loadWhatsappClicks(); const data=await apiJson("/api/admin/inquiry-stats?t="+Date.now()); let raw=data.stats||{}; let items=safeLeads(data.items||[],"stats response"); const s=normalizeStats(raw,items); debugSourceCounts(items); updateTabCounts(s); if(state.user?.role==="admin"){ $("stats").innerHTML=adminStatGroups.map(group=>`<section class="stat-group"><h2>${esc(group.title)}</h2><div class="stat-group-grid">${renderStatCards(group.items,s)}</div></section>`).join(""); return; } $("stats").innerHTML=renderStatCards(salesStats,s); }
-    async function loadInquiries(){ updateExportLink(); updateTabHint(); if(state.tab==="whatsapp"){ await loadWhatsappClicks(); state.inquiries=applyClientFilters(state.whatsappClicks); } else { const params=queryParams(); params.set("t", Date.now()); const data=await apiJson(`/api/admin/inquiries?${params.toString()}`); state.inquiries=applyTabFilter(safeLeads(data.inquiries||data.items||[],"inquiries response")); } detail=null; state.selectedId=""; renderRows(); renderDetail(); }
+    let listRequest = 0, currentPage = 1, appliedQuery = "";
+    const pageSize = 50;
+    async function loadInquiries(page = 1, query = null) {
+      const request = ++listRequest;
+      updateExportLink(); updateTabHint();
+      if (state.tab === "whatsapp") {
+        await loadWhatsappClicks();
+        if (request !== listRequest) return;
+        state.inquiries = applyClientFilters(state.whatsappClicks);
+        $("inquiryPager").hidden = true;
+      } else {
+        const params = query === null ? queryParams() : new URLSearchParams(query);
+        const submitted = params.toString();
+        params.set("page", page);
+        params.set("pageSize", pageSize);
+        params.set("t", Date.now());
+        const data = await apiJson("/api/admin/inquiries?" + params);
+        if (request !== listRequest) return;
+        state.inquiries = applyTabFilter(safeLeads(data.items || data.inquiries || [], "inquiries response"));
+        const total = data.total ?? state.inquiries.length;
+        const pages = Math.max(1, Math.ceil(total / pageSize));
+        currentPage = data.page || 1;
+        appliedQuery = submitted;
+        $("pageInfo").textContent = "第 " + currentPage + " / " + pages + " 页，共 " + total + " 条";
+        $("prevPage").disabled = currentPage <= 1;
+        $("nextPage").disabled = currentPage >= pages;
+        $("inquiryPager").hidden = pages <= 1;
+      }
+      detail = null; state.selectedId = ""; renderRows(); renderDetail();
+    }
+    function changePage(step) {
+      loadInquiries(currentPage + step, appliedQuery).catch(err => toast("加载失败：" + err.message, true));
+    }
+    $("prevPage").onclick = () => changePage(-1);
+    $("nextPage").onclick = () => changePage(1);
     async function openInquiry(id){
       const row=state.inquiries.find(item=>item.id===id);
       state.selectedId=id; detail=null;document.getElementById("assignmentDelivery")?.remove();
-      if(row && getLeadSourceType(row)!=="whatsapp_click"){
+      if(!row || getLeadSourceType(row)!=="whatsapp_click"){
         const data=await apiJson("/api/admin/inquiries/"+encodeURIComponent(id));
         if(!data || state.selectedId!==id)return;
         detail=data.inquiry;
@@ -304,15 +338,7 @@
       document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab==="website"));
       updateTabHint();
       await loadInquiries();
-      if(!state.inquiries.some(i=>i.id===leadId)){
-        state.tab="all";
-        state.selectedId=leadId;
-        document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab==="all"));
-        updateTabHint();
-        await loadInquiries();
-      }
-      if(state.inquiries.some(i=>i.id===leadId)) await openInquiry(leadId);
-      else toast("\u672a\u627e\u5230\u5173\u8054\u7ebf\u7d22\u3002", true);
+      await openInquiry(leadId);
     }
     const deliveryLabels={unbound:"未绑定钉钉",accepted:"钉钉已受理，等待送达回执",queued:"等待发送",sending:"正在发送",delivered:"钉钉已送达",uncertain:"送达待核实",unconfirmed:"通知状态待核实",failed:"通知失败",missing:"未找到通知"};
     function showDelivery(id,n){
@@ -327,7 +353,7 @@
         const b=document.createElement("button");b.textContent="刷新送达状态";b.onclick=async()=>{try{showDelivery(id,await apiJson("/api/admin/assignment?status=1&ref="+encodeURIComponent(n.ref)))}catch(e){toast(e.message,true)}};box.append(" ",b);
       }
     }
-    async function confirmAssign(){ const item=state.inquiries.find(i=>i.id===state.assigningId); if(!item)return; const to=$("assignSelect").value; if((item.assignedTo||"")===to){ toast(to ? `该客户已由 ${salesName(to)} 负责，无需重复分配。` : "该线索当前已是未分配，无需重复操作。",true); return; } if(item.assignedTo&&item.assignedTo!==to&&!confirm(`该客户当前负责人是 ${salesName(item.assignedTo)}，确认改派给 ${salesName(to)} 吗？`))return; const from=item.assignedTo; const updated=await patchInquiry(item.id,{assignedTo:to},"assign"); $("assignDialog").close(); showDelivery(item.id,updated.notification); toast(from?`已从 ${salesName(from)} 改派给 ${salesName(updated.assignedTo)}`:`已分配给 ${salesName(updated.assignedTo)}`); }
+    async function confirmAssign(){ const item=state.inquiries.find(i=>i.id===state.assigningId) || (detail?.id===state.assigningId ? detail : null); if(!item)return; const to=$("assignSelect").value; if((item.assignedTo||"")===to){ toast(to ? `该客户已由 ${salesName(to)} 负责，无需重复分配。` : "该线索当前已是未分配，无需重复操作。",true); return; } if(item.assignedTo&&item.assignedTo!==to&&!confirm(`该客户当前负责人是 ${salesName(item.assignedTo)}，确认改派给 ${salesName(to)} 吗？`))return; const from=item.assignedTo; const updated=await patchInquiry(item.id,{assignedTo:to},"assign"); $("assignDialog").close(); showDelivery(item.id,updated.notification); toast(from?`已从 ${salesName(from)} 改派给 ${salesName(updated.assignedTo)}`:`已分配给 ${salesName(updated.assignedTo)}`); }
     $("tabs").addEventListener("click",async e=>{const b=e.target.closest("button[data-tab]");if(!b||state.user?.role!=="admin")return;state.tab=b.dataset.tab;state.selectedId="";document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));updateTabHint();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));});
     $("filters").addEventListener("submit",async e=>{e.preventDefault();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("filters").addEventListener("change",updateExportLink); $("resetFilters").addEventListener("click",async()=>{$("filters").reset();state.due="";history.replaceState(null,"",location.pathname);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("refresh").addEventListener("click",async()=>{await Promise.all([loadStats(),loadInquiries()]).catch(err=>toast(`刷新失败：${err.message}`,true));}); $("logoutBtn").addEventListener("click",async()=>{sessionStorage.removeItem("zhonggu_admin_user");await fetch("/api/admin/logout",{method:"POST"}).catch(()=>{});window.location.href="/admin/login.html";}); $("manualBtn").addEventListener("click",()=>{ if(!["admin","sales"].includes(state.user?.role)) return; if(state.user.role==="sales"){ $("manualAssigned").replaceChildren(new Option(state.user.name,state.user.id)); $("manualAssigned").disabled=true; } resetManualWarning(); $("manualDialog").showModal(); }); $("cancelManual").addEventListener("click",()=>$("manualDialog").close()); $("manualDialog").addEventListener("cancel",e=>{if($("saveManual").disabled)e.preventDefault();});
     let manualReviewSnapshot="";

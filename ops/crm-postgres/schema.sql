@@ -29,4 +29,15 @@ GRANT USAGE ON SCHEMA crm TO crm_gateway;
 GRANT SELECT, INSERT, UPDATE ON crm.lead, crm.metadata TO crm_gateway;
 GRANT SELECT, INSERT ON crm.note TO crm_gateway;
 GRANT SELECT, INSERT, DELETE ON crm.owner_test TO crm_gateway;
+-- Derived, rebuildable search data. Canonical leads and notes stay in their own tables.
+CREATE TABLE IF NOT EXISTS crm.inquiry_search (
+  lead_id text PRIMARY KEY REFERENCES crm.lead(id) ON DELETE CASCADE,
+  revision bigint NOT NULL,
+  marked boolean NOT NULL,
+  registry_tag text NOT NULL,
+  created_ms bigint,
+  summary jsonb NOT NULL,
+  search_text text NOT NULL
+);
+GRANT SELECT, INSERT, UPDATE ON crm.inquiry_search TO crm_gateway;
 COMMIT;

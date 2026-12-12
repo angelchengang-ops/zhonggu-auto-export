@@ -4,3 +4,4 @@
 !gateway.py
 !migrate.py
 !schema.sql
+!inquiry_search.py

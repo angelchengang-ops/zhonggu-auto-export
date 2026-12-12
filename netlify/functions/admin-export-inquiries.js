@@ -11,7 +11,7 @@ exports.handler = async (event) => {
     return {statusCode:403,body:"需要管理员权限"};
   }
   const url = new URL(event.rawUrl || `https://zhongguauto.com${event.path || "/api/admin/inquiries/export.csv"}`);
-  const { items } = await readLeads({ syncForms: true });
+  const { items } = await readLeads();
   const filtered = filterLeads(items, url.searchParams).filter(item => !item.is_test);
   await audit(event,user,"导出询盘","",{count:filtered.length, filters:[...url.searchParams].filter(([k]) => ["range","status","market","assignedTo","leadType","q"].includes(k)).map(([k,v])=>k==="q" ? "关键词已隐藏" : k+"="+v.slice(0,64))});
   return {
