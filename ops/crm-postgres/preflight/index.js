@@ -30,6 +30,14 @@ module.exports.onPostBuild = async function () {
     notes:source.leads.reduce((n,row)=>n+(row.notes?.length||0),0),
     marks:source.marked.length,metadata:Object.keys(source.metadata).length
   };
+  const controlKey = "pg-cutover/state";
+  const current = await store.get(controlKey, {type:"json",consistency:"strong"});
+  if (!current) {
+    await store.setJSON(controlKey, {mode:"blobs",changedAt:new Date().toISOString(),
+      changeId:require("node:crypto").randomUUID()}, {onlyIfNew:true});
+  }
+  const mode = (await store.get(controlKey,{type:"json",consistency:"strong"}))?.mode;
+  if (mode!=="blobs") throw Error("Preflight expected the existing Blobs source to be active");
   const receipt={sourceKey:key,sha256:digest,etag:source.etag,counts,at:new Date().toISOString()};
   await store.setJSON(prefix+"complete",receipt,{onlyIfNew:true});
   console.log("CRM signed production read OK; private source verified",JSON.stringify(counts));
