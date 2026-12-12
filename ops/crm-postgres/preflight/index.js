@@ -8,7 +8,17 @@ const {rpc} = require("../../../netlify/lib/crm-postgres");
 module.exports.onPostBuild = async function () {
   if (process.env.CONTEXT !== "production" || process.env.SITE_NAME !== "zhonggu-auto-export") return;
   const {getStore} = await import("netlify-notification-blobs");
-  const store = getStore({name:process.env.ZHONGGU_CRM_BLOBS_STORE || "zhonggu-crm", consistency:"strong"});
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN;
+  if (!siteID || !token || siteID !== process.env.SITE_ID) {
+    throw Error("CRM preflight requires the configured credentials for this site");
+  }
+  const store = getStore({
+    name: process.env.ZHONGGU_CRM_BLOBS_STORE || "zhonggu-crm",
+    consistency: "strong",
+    siteID,
+    token
+  });
   const prefix = "pg-cutover/preflight-20261212/";
   if (await store.get(prefix+"complete", {type:"json", consistency:"strong"})) return;
 
