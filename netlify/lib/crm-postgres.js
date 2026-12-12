@@ -26,7 +26,7 @@ async function rpc(request) {
   const sig = createHmac("sha256", secret).update(stamp + ".").update(body).digest("hex");
   const response = await fetch(url, {method:"POST", redirect:"error", signal:AbortSignal.timeout(12000),
     headers:{"Content-Type":"application/json", "X-CRM-Time":stamp, "X-CRM-Signature":sig}, body});
-  if (!response.ok) throw Object.assign(new Error("CRM 数据库暂时无法完成请求"), {statusCode:response.status===409?409:503});
+  if (!response.ok) throw Object.assign(new Error("CRM 数据库暂时无法完成请求"), {statusCode:response.status===409?409:503, gatewayStatus:response.status});
   return response.json();
 }
 

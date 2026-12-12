@@ -9,7 +9,7 @@ exports.handler = async (event) => {
   if (user.statusCode) return user;
 
   try {
-    const { items, formsImport } = await readLeads({ syncForms: true });
+    const { items, formsImport } = await readLeads();
     return json(200, {
       ok: true,
       success: true,

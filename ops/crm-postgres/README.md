@@ -6,7 +6,7 @@
 
 在独立项目目录放置 compose.yaml 和 schema.sql，先创建 backups 目录。数据库只监听项目的 Unix socket。db 的健康探针运行 SELECT 1，schema 成功后退出属正常。backup 每晚北京时间 21:00 起生成 pg_dump 自定义格式备份，保留最近两周的本机文件。确认 Hyper Backup 所选 docker 共享文件夹中勾选了此子目录，并验证实际的家庭副本。
 
-联调服务通过 compose.gateway.yaml 与基础配置一起运行。准备 gateway.py、storage.py、Dockerfile、schema.sql、migrate.py 和 .dockerignore。将新的随机传输密钥作为只读文件挂载到网关，UID 17761 有读取权限，其他普通用户无读取权限。Netlify 的 CRM_STORAGE_KEY 与该文件一致。CRM_STORAGE_URL 必须是已验证 TLS 的专用 /crm-storage/v1 路径，由现有受控代理仅转发该路径至本地 18746。禁止公开数据库或 DSM 端口。生产密钥只配置在正式站的函数作用域，预览与 CI 使用独立测试资源。
+联调服务通过 compose.gateway.yaml 与基础配置一起运行。准备 gateway.py、storage.py、inquiry_search.py、Dockerfile、schema.sql、migrate.py 和 .dockerignore。将新的随机传输密钥作为只读文件挂载到网关，UID 17761 有读取权限，其他普通用户无读取权限。Netlify 的 CRM_STORAGE_KEY 与该文件一致。CRM_STORAGE_URL 必须是已验证 TLS 的专用 /crm-storage/v1 路径，由现有受控代理仅转发该路径至本地 18746。禁止公开数据库或 DSM 端口。生产密钥只配置在正式站的函数作用域，预览与 CI 使用独立测试资源。
 
 ## 切换及核对
 
@@ -20,3 +20,5 @@
 ## 异常处理
 
 处于 drain 时保留已接受的收件并修正故障。PostgreSQL 已接受过销售修改后，不能直接指回旧快照。需要回退时先暂停员工写入，继续接收网站原始询盘，将变更后的客户、跟进和隔离登记导回单独的新目标，完整核对后再切换。外部 webhook 的不确定发送记录保留在独立回执中，须核对接收端结果后再决定重发。
+
+询盘列表升级时先在现有数据库执行幂等的 schema.sql，再重建 gateway，然后发布网站。后台每 5 分钟核对历史表单并补齐查询摘要。摘要未就绪或旧版网关尚在运行时，列表使用原有读取逻辑并分页。管理员与销售从同一界面核对查询结果，关注负责人、测试标记和下一页。

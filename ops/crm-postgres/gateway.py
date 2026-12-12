@@ -10,6 +10,7 @@ from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
+from inquiry_search import search_page, store_summaries
 from storage import Conflict, commit, snapshot
 
 SECRET = Path(os.environ["CRM_KEY_FILE"]).read_bytes().strip()
@@ -21,6 +22,10 @@ META = {"approved-test-isolation-20260903.json", "whatsapp-settings.json"}
 
 def dispatch(conn, data):
     op = data.get("op")
+    if op == "searchPage":
+        return search_page(conn, data)
+    if op == "storeSummaries":
+        return store_summaries(conn, data["rows"])
     if op == "snapshot":
         return snapshot(conn, data["scope"])
     if op == "commit":

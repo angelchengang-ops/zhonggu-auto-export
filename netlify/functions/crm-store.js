@@ -265,8 +265,11 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
   };
 };
 
-const readLeadsRaw = async () => {
-  const [value, registry] = await Promise.all([readJson(LEADS_KEY, []), readJson(RECOVERY_KEY, {})]);
+const readLeadsRaw = async (id) => {
+  const stored = id && await postgres.mode() === "postgres"
+    ? postgres.rpc({op:"snapshot",scope:{kind:"ids",ids:[id]}}).then(result => result.items)
+    : readJson(LEADS_KEY, []);
+  const [value, registry] = await Promise.all([stored, readJson(RECOVERY_KEY, {})]);
   return Array.isArray(value) ? value.map((item) => legacyRecovery.applyIsolation(normalizeLead(item), registry)) : [];
 };
 
@@ -400,16 +403,19 @@ async function setManualTest(id, enabled) {
   return true;
 }
 
+function classifyLead(item, marked) {
+  return !item.is_test && marked
+    ? { ...item, is_test:true, test_type:"owner_marked", test_id:item.id, assignedTo:"", assignedName:"unassigned" }
+    : item;
+}
 const readLeads = async (options = {}) => {
   let formsImport = null;
   if (options.syncForms && await postgres.mode() !== "drain") {
     try { formsImport = await importNetlifyFormsIfConfigured(); }
     catch (error) { formsImport = { enabled: true, imported: 0, error: error.message }; }
   }
-  const [originals, marked] = await Promise.all([readLeadsRaw(), markedIds()]);
-  const items = originals.map(item => !item.is_test && marked.has(item.id)
-    ? { ...item, is_test:true, test_type:"owner_marked", test_id:item.id, assignedTo:"", assignedName:"unassigned" }
-    : item);
+  const [originals, marked] = await Promise.all([readLeadsRaw(options.id), markedIds()]);
+  const items = originals.map(item => classifyLead(item, marked.has(item.id)));
   items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   return { items, formsImport };
 };
@@ -530,11 +536,8 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   return outcome.after;
 };
 
-const textMatch = (item, keyword) => {
-  const q = clean(keyword).toLowerCase();
-  if (!q) return true;
-  return [item.id, item.test_id, item.name, item.country, item.market, item.whatsapp, item.rawWhatsapp, item.whatsappUsername, item.email, item.vehicle, item.interestedModel, item.message, item.sourcePage, item.sourceUrl, item.assignedTo, item.assignedName].join(" ").toLowerCase().includes(q);
-};
+const searchableText = item => [item.id, item.test_id, item.name, item.country, item.market, item.whatsapp, item.rawWhatsapp, item.whatsappUsername, item.email, item.vehicle, item.interestedModel, item.message, item.sourcePage, item.sourceUrl, item.assignedTo, item.assignedName].join(" ").toLowerCase();
+const textMatch = (item, keyword) => !keyword || searchableText(item).includes(clean(keyword).toLowerCase());
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const shanghaiStartOfDay = (value = new Date(), offset = 0) => {
@@ -548,15 +551,40 @@ const startOfMonth = () => {
 };
 const inRange = (value, start, end) => { const time = new Date(value || 0).getTime(); return time >= start.getTime() && (!end || time < end.getTime()); };
 
-const datePass = (item, range) => {
-  const value = item.createdAt;
-  if (!range) return true;
-  if (range === "today") return inRange(value, startOfDay(), startOfDay(1));
-  if (range === "yesterday") return inRange(value, startOfDay(-1), startOfDay());
-  if (range === "last7") return inRange(value, startOfDay(-6));
-  if (range === "month") return inRange(value, startOfMonth());
-  return true;
-};
+function dateBounds(range) {
+  if (range === "today") return {start:+startOfDay(), end:+startOfDay(1)};
+  if (range === "yesterday") return {start:+startOfDay(-1), end:+startOfDay()};
+  if (range === "last7") return {start:+startOfDay(-6)};
+  if (range === "month") return {start:+startOfMonth()};
+  return {};
+}
+function inquiryFilters(params, customersOnly = false) {
+  const get = key => clean(params.get(key));
+  const exact = {is_test:firstValue(get("is_test"), get("isTest")).toLowerCase() === "true"};
+  for (const key of ["replyChannel", "market"]) if (get(key)) exact[key] = get(key);
+  const owner = normalizeAssignedTo(get("assignedTo"));
+  if (owner) exact.assignedTo = owner;
+  if (get("status")) exact.status = normalizeStatus(get("status"));
+  if (get("entry") === "car_sourcing") exact.sourceEntry = "car_sourcing";
+  const testId = firstValue(get("test_id"), get("testId"));
+  if (testId) exact.test_id = testId;
+  const types = ["website_form","manual","whatsapp_click"];
+  const tab = {website:"website_form",manual:"manual",whatsapp:"whatsapp_click"}[get("leadType")];
+  const source = get("source");
+  const selected = types.filter(type => (!tab || type === tab) &&
+    (!customersOnly || type !== "whatsapp_click") &&
+    (!source || source === type || (type === "website_form" && source === "website")));
+  return {exact, types:selected.length === types.length ? null : selected,
+    q:firstValue(get("q"), get("keyword")).toLowerCase(),
+    ...dateBounds(firstValue(get("range"), get("dateRange")))};
+}
+
+function datePass(item, range) {
+  const {start, end} = dateBounds(range);
+  if (start === undefined) return true;
+  const time = new Date(item.createdAt || 0).getTime();
+  return time >= start && (end === undefined || time < end);
+}
 
 const filterLeads = (items = [], params = new URLSearchParams()) => {
   const source = clean(params.get("source"));
@@ -772,6 +800,10 @@ const writeWhatsappSettings = async (settings, user = {}) => {
 
 module.exports = {
   assignedName,
+  classifyLead,
+  inquiryFilters,
+  searchableText,
+  importNetlifyFormsIfConfigured,
   getBlobStore,
   blobDebug,
   buildDailyReport,

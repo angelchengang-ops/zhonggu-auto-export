@@ -31,6 +31,11 @@ jobs:
       - run: python -m venv /tmp/crm-ci && /tmp/crm-ci/bin/pip install 'psycopg[binary]==3.2.13'
       - run: psql --set ON_ERROR_STOP=on -f ops/crm-postgres/schema.sql
       - run: /tmp/crm-ci/bin/python ops/crm-postgres/check_storage.py
+      - name: Compare PostgreSQL pagination with existing sales and test isolation rules
+        run: |
+          createdb crm_search_test
+          PGDATABASE=crm_search_test psql --set ON_ERROR_STOP=on -f ops/crm-postgres/schema.sql
+          PGDATABASE=crm_search_test /tmp/crm-ci/bin/python ops/crm-postgres/check_search.py
       - name: Test full dump and restore in a second isolated database
         run: |
           container=$(docker ps --filter ancestor=postgres:16 --format '{{.ID}}')

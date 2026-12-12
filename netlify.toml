@@ -65,3 +65,6 @@
 
 [[context.production.plugins]]
   package = "./ops/crm-postgres/preflight"
+
+[functions."crm-forms-sync"]
+  schedule = "*/5 * * * *"
