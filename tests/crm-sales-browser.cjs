@@ -33,6 +33,30 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   });
   await page.goto("http://crm-fixture.invalid/admin/inquiries.html");
   await page.waitForFunction(()=>document.querySelector("#currentUser").textContent.includes("Fixture"));
+  // Paging must keep the last submitted filters and still allow opening a row by ID.
+  const pagerRequests=[];
+  const pathPattern = /\/api\/admin\/inquiries\?/;
+  await page.route(pathPattern, async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const current=Number(params.get("page"));
+    pagerRequests.push({current, keyword:params.get("q")});
+    const source=role==="sales"?"manual":"website_form";
+    const item={id:"page-fixture-"+current, name:"Page fixture "+current, source,
+      createdAt:"2026-12-11T00:00:00Z", assignedTo:actor.id, status:"new"};
+    await route.fulfill({json:{items:[item], total:51, page:current}});
+  });
+  await page.locator('#filters [name="q"]').fill("applied");
+  await page.locator('#filters button[type="submit"]').click();
+  await page.getByText("Page fixture 1",{exact:true}).waitFor();
+  await page.locator('#filters [name="q"]').fill("not submitted");
+  await page.locator("#nextPage").click();
+  await page.getByText("Page fixture 2",{exact:true}).waitFor();
+  assert.deepEqual(pagerRequests.at(-1),{current:2,keyword:"applied"});
+  assert.ok(await page.locator("#nextPage").isDisabled());
+  await page.locator("#prevPage").click();
+  await page.getByText("Page fixture 1",{exact:true}).waitFor();
+  await page.unroute(pathPattern);
+  await page.locator("#resetFilters").click();
   await page.locator("#manualBtn").click();
   const dialog=page.locator("#manualDialog");
   assert.ok(await dialog.isVisible());

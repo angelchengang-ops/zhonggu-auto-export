@@ -47,3 +47,27 @@ with psycopg.connect(autocommit=True) as conn:
         with conn.transaction():
             assert "a" not in [r["id"] for r in search_page(conn, request)["items"]]
 print("SQL and legacy results match for", len(fixture["cases"]), "cases. Stale assignments and test marks invalidated.")
+
+# Measure the warm SQL path independently of Internet and Netlify latency.
+import statistics
+import time
+with psycopg.connect(autocommit=True) as conn:
+    with conn.transaction():
+        conn.execute("""
+          INSERT INTO crm.lead(id,document)
+          SELECT 'sample-'||n, jsonb_build_object('id','sample-'||n,'name','Performance Sample '||n,
+                  'message','Performance batch','createdAt','2026-12-12T00:00:00Z','source','website')
+          FROM generate_series(1,1200) AS n
+        """)
+    for _ in range(19):
+        warm()
+    base = {"actor": {"id": "fixture-admin", "role": "admin"}, "page": 1, "size": 50}
+    for keyword, expected in (("performance batch", 1200), ("performance sample 1200", 1), ("empty fixture xyz", 0)):
+        times = []
+        for _ in range(7):
+            start = time.perf_counter()
+            with conn.transaction():
+                page = search_page(conn, {**base, "filters": {"exact": {"is_test": False}, "q": keyword}})
+            times.append(1000 * (time.perf_counter() - start))
+            assert page["total"] == expected and len(page["items"]) == min(50, expected)
+        print(f"Search benchmark matched={expected} returned={len(page['items'])} median_ms={statistics.median(times):.1f}")
