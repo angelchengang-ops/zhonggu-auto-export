@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'script.js'
+      - 'scripts/generate-vehicle-pages.js'
+      - 'thank-you.html'
+      - 'tests/*inquiry*.cjs'
       - 'admin/inquiries.html'
       - 'netlify/functions/crm-store.js'
       - 'netlify/functions/admin-inquiries.js'

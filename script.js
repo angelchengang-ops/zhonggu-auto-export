@@ -258,6 +258,79 @@ Object.assign(i18n.ar, {
   "car.new": "سيارة جديدة", "car.used": "سيارة مستعملة", "car.fob_price": "سعر FOB", "car.ask_fob": "اطلب عرض سعر FOB", "car.year": "السنة"
 });
 
+Object.assign(i18n.en, {
+  "menu.open": "Open navigation",
+  "menu.close": "Close navigation",
+  "thanks.received": "Inquiry Received",
+  "thanks.title": "Thank you for your inquiry.",
+  "thanks.text": "Our export team will contact you soon via WhatsApp or email.",
+  "thanks.home": "Back to Home",
+  "stock.eyebrow": "Request FOB Quote",
+  "stock.title": "Check Current Stock",
+  "stock.available": "Check Current Availability",
+  "stock.new": "Send your destination country and timing. Our sales team will confirm current stock, available colors and FOB export quotation.",
+  "stock.used": "Send your destination country and timing. Our sales team will confirm current units, available colors, mileage and export quotation.",
+  "form.stockRequest": "Please send current availability, FOB quotation, colors and export timing for {model}."
+});
+Object.assign(i18n.ru, {
+  "form.required": "Заполните это поле.",
+  "form.invalidEmail": "Введите действительный адрес электронной почты.",
+  "form.title": "Форма запроса",
+  "form.name": "Имя",
+  "form.country": "Страна",
+  "form.vehicle": "Интересующая модель",
+  "form.message": "Сообщение",
+  "form.submit": "Отправить запрос",
+  "form.success": "Спасибо! Мы получили ваш запрос и скоро свяжемся с вами по WhatsApp или электронной почте.",
+  "form.budget": "Бюджет (необязательно)",
+  "form.port": "Порт назначения (необязательно)",
+  "form.phoneExample": "Местный номер или международный номер с +",
+  "form.currency": "В долларах США или юанях",
+  "form.sending": "Отправляем…",
+  "form.error": "Не удалось отправить запрос. Попробуйте ещё раз или свяжитесь с отделом продаж.",
+  "menu.open": "Открыть меню",
+  "menu.close": "Закрыть меню",
+  "thanks.received": "Запрос получен",
+  "thanks.title": "Спасибо за ваш запрос!",
+  "thanks.text": "Наш отдел экспорта скоро свяжется с вами по WhatsApp или электронной почте.",
+  "thanks.home": "На главную",
+  "stock.eyebrow": "Запрос цены FOB",
+  "stock.title": "Уточнить наличие",
+  "stock.available": "Уточнить наличие автомобилей",
+  "stock.new": "Укажите страну назначения и нужные сроки. Мы уточним наличие, доступные цвета и экспортную цену FOB.",
+  "stock.used": "Укажите страну назначения и нужные сроки. Мы уточним наличие автомобилей, цвета, пробег и экспортную цену.",
+  "form.stockRequest": "Сообщите, пожалуйста, о наличии, цене FOB, доступных цветах и сроках экспорта модели {model}."
+});
+i18n.es = {
+  "form.required": "Complete este campo.",
+  "form.invalidEmail": "Introduzca una dirección de correo electrónico válida.",
+  "form.title": "Formulario de consulta",
+  "form.name": "Nombre",
+  "form.country": "País",
+  "form.vehicle": "Modelo de interés",
+  "form.message": "Mensaje",
+  "form.submit": "Enviar consulta",
+  "form.success": "Gracias. Hemos recibido su consulta y le contactaremos pronto por WhatsApp o correo electrónico.",
+  "form.budget": "Presupuesto (opcional)",
+  "form.port": "Puerto de destino (opcional)",
+  "form.phoneExample": "Número local o internacional con +",
+  "form.currency": "En dólares estadounidenses o yuanes",
+  "form.sending": "Enviando…",
+  "form.error": "No se pudo enviar la consulta. Inténtelo de nuevo o contacte con nuestro equipo de ventas.",
+  "menu.open": "Abrir menú",
+  "menu.close": "Cerrar menú",
+  "thanks.received": "Consulta recibida",
+  "thanks.title": "Gracias por su consulta.",
+  "thanks.text": "Nuestro equipo de exportación le contactará pronto por WhatsApp o correo electrónico.",
+  "thanks.home": "Volver al inicio",
+  "stock.eyebrow": "Solicitar cotización FOB",
+  "stock.title": "Consultar existencias",
+  "stock.available": "Consultar disponibilidad actual",
+  "stock.new": "Indique el país de destino y el plazo deseado. Confirmaremos las existencias, los colores disponibles y el precio de exportación FOB.",
+  "stock.used": "Indique el país de destino y el plazo deseado. Confirmaremos las unidades disponibles, los colores, el kilometraje y el precio de exportación.",
+  "form.stockRequest": "Indiquen la disponibilidad, el precio FOB, los colores y los plazos de exportación del modelo {model}."
+};
+
 class DataEngine {
   constructor(source = "/cars.json") {
     this.source = source;
@@ -379,6 +452,10 @@ const buildVehicleWhatsappMessage = ({ title, model, year, price, url } = {}) =>
   price ? `Price: ${price}` : "",
   url ? `Page: ${url}` : ""
 ].filter(Boolean).join("\n");
+const stockRequest = model => t("form.stockRequest").replace("{model}", () => model);
+const updateMenuLabel = () => {
+  if (menuToggle) menuToggle.setAttribute("aria-label", t(menuToggle.getAttribute("aria-expanded") === "true" ? "menu.close" : "menu.open"));
+};
 const applyLanguage = () => {
   const meta = languageOptions.find((item) => item.value === state.language) || languageOptions[0];
   document.documentElement.lang = state.language;
@@ -434,6 +511,13 @@ const applyLanguage = () => {
     node.textContent = node.classList.contains("inquiry-submit") ? t("form.submit") : t("hero.quote");
   });
   document.querySelectorAll("a.whatsapp-btn, .hero-actions a[href*='wa.me']").forEach((node) => { node.textContent = t("contact.whatsapp"); });
+  updateMenuLabel();
+  document.querySelectorAll("textarea[data-stock-model]").forEach(field => {
+    const original = field.defaultValue;
+    const translated = stockRequest(field.dataset.stockModel);
+    if (field.value === original) field.value = translated;
+    field.defaultValue = translated;
+  });
   localizePhoneFields();
 };
 const operationsCopy = {
@@ -541,10 +625,12 @@ menuToggle?.addEventListener("click", () => {
   const expanded = menuToggle.getAttribute("aria-expanded") === "true";
   menuToggle.setAttribute("aria-expanded", String(!expanded));
   mainNav?.classList.toggle("open", !expanded);
+  updateMenuLabel();
 });
 const closeMobileMenu = () => {
   menuToggle?.setAttribute("aria-expanded", "false");
   mainNav?.classList.remove("open");
+  updateMenuLabel();
 };
 mainNav?.addEventListener("click", event => {
   if (event.target.closest("a")) closeMobileMenu();
@@ -606,7 +692,7 @@ const prefillInventoryInquiry = (form, data = {}) => {
   const modelField = form.elements.namedItem("model");
   const messageField = form.elements.namedItem("message");
   if (modelField) modelField.value = title;
-  if (messageField) messageField.value = `Please send current availability, FOB quotation, colors and export timing for ${title}.`;
+  if (messageField) messageField.value = stockRequest(title);
   setHiddenFieldValue(form, "vehicle_id", data.vehicleId || "");
   setHiddenFieldValue(form, "vehicle_name", title);
   setHiddenFieldValue(form, "model_year", data.year || "");
@@ -1257,8 +1343,31 @@ const syncVehicleAliasFields = (form) => {
   sync();
 };
 
+// Use the form language even when the browser's own validation UI uses another one.
+function bindLocalizedValidation(form) {
+  const clearMessage = field => {
+    if (field.dataset.localizedValidation) {
+      if (field.validationMessage === field.dataset.localizedValidation) field.setCustomValidity("");
+      delete field.dataset.localizedValidation;
+    }
+  };
+  for (const event of ["input", "change"]) form.addEventListener(event, e => clearMessage(e.target), true);
+  form.addEventListener("invalid", event => {
+    const field = event.target;
+    clearMessage(field);
+    const words = i18n[document.documentElement.lang.split("-")[0]];
+    const key = field.validity.valueMissing ? "form.required" : field.type === "email" && field.validity.typeMismatch ? "form.invalidEmail" : "";
+    if (words?.[key] && !field.validity.customError) {
+      field.dataset.localizedValidation = words[key];
+      field.setCustomValidity(words[key]);
+    }
+  }, true);
+  form.addEventListener("reset", () => form.querySelectorAll("[data-localized-validation]").forEach(clearMessage));
+}
+
 const ensureInquiryFormFields = () => {
   document.querySelectorAll("form.inquiry-form").forEach((form) => {
+    bindLocalizedValidation(form);
     const fields = form.querySelector(".inquiry-fields") || form;
     const emailInput = form.querySelector('[name="email"]');
     if (emailInput) {
@@ -1329,19 +1438,36 @@ const ensureInquiryFormFields = () => {
 };
 
 function localizePhoneFields() {
-  const language = document.documentElement.lang || "en";
+  const language = (document.documentElement.lang || "en").split("-")[0];
+  const words = i18n[language];
   const labels = language === "ar" ? {calling_code:"رمز دولة رقم واتساب",phone_number:"رقم واتساب",email:"البريد الإلكتروني (اختياري)",destinationPort:"ميناء الوصول (اختياري)",budget:"الميزانية (اختياري)"}
     : language === "fa" ? {calling_code:"کد کشور شماره تماس",phone_number:"شماره تماس",email:"ایمیل (اختیاری)",destinationPort:"بندر یا مرز ورودی (اختیاری)",budget:"بودجه و واحد پول (اختیاری)"}
-    : {calling_code:"Phone / WhatsApp country code",phone_number:"Phone / WhatsApp number",email:"Email (optional)",destinationPort:"Destination port (optional)",budget:"Budget (optional)"};
+    : {calling_code:"Phone / WhatsApp country code",phone_number:"Phone / WhatsApp number",email:"Email (optional)",destinationPort:words?.["form.port"] || "Destination port (optional)",budget:words?.["form.budget"] || "Budget (optional)"};
   const hint = {ar:"استخدم رقم واتساب الذي تتواصل به. يمكن أن يختلف رمز الرقم عن بلدك أو وجهة الشحن.",fa:"شماره‌ای را وارد کنید که با آن در تماس هستید. کد شماره می‌تواند با کشور شما یا مقصد حمل متفاوت باشد.",fr:"Le pays du numéro peut être différent de votre pays ou de la destination.",ru:"Код номера может отличаться от страны клиента и страны доставки.",es:"El prefijo del número puede ser distinto de su país o del destino."}[language] || "Use the number where we can reach you. Its country code can differ from your country or shipping destination.";
   document.querySelectorAll('form.inquiry-form').forEach((form, index) => {
+    form.dataset.localizedSending = words?.["form.sending"] || "";
+    form.dataset.localizedError = words?.["form.error"] || "";
     for (const [name, text] of Object.entries(labels)) {
       const span = form.querySelector(`[name="${name}"]`)?.closest('label')?.querySelector('span');
       if (span && form.dataset.sourceEntry !== "car_sourcing") span.textContent = text;
     }
     const phone = form.querySelector('[name="phone_number"]');
     if (!phone) return;
-    phone.placeholder = form.dataset.phonePlaceholder || (language === 'ar' ? 'رقم محلي أو دولي يبدأ بـ +' : language === 'fa' ? 'شماره محلی یا بین‌المللی با +' : 'Local number or +international number');
+    const codeSelect = form.querySelector('select[name="calling_code"]');
+    if (codeSelect?.options[1]?.dataset.country && codeSelect.dataset.labelLanguage !== language && window.ZhongguPhone) {
+      const names = new Map(window.ZhongguPhone.countries(language).map(item => [item.country, item.label]));
+      for (const option of codeSelect.options) {
+        if (names.has(option.dataset.country)) option.textContent = names.get(option.dataset.country);
+      }
+      codeSelect.dataset.labelLanguage = language;
+    }
+    const budget = form.querySelector('[name="budget"]');
+    if (budget && form.dataset.sourceEntry !== "car_sourcing") {
+      budget.dataset.originalPlaceholder ??= budget.placeholder;
+      budget.placeholder = words?.["form.currency"] || budget.dataset.originalPlaceholder;
+    }
+    if (phone.validity.customError && !phone.dataset.localizedValidation) phone.setCustomValidity(window.ZhongguPhone?.errorMessage(language) || phone.validationMessage);
+    phone.placeholder = form.dataset.phonePlaceholder || words?.["form.phoneExample"] || (language === 'ar' ? 'رقم محلي أو دولي يبدأ بـ +' : language === 'fa' ? 'شماره محلی یا بین‌المللی با +' : 'Local number or +international number');
     let note = form.querySelector('.phone-country-hint');
     if (!note) { note=document.createElement('small');note.className='phone-country-hint';note.id=`phone-country-hint-${index}`;phone.closest('label')?.append(note); }
     note.textContent=hint;phone.setAttribute('aria-describedby',note.id);
@@ -1405,7 +1531,7 @@ const bindInquiryForms = () => {
 
       if (submitButton) {
         submitButton.disabled = true;
-        submitButton.textContent = form.dataset.submittingLabel || (document.documentElement.lang === "fa" ? "در حال ارسال..." : document.documentElement.lang === "ar" ? "جارٍ الإرسال..." : "Submitting...");
+        submitButton.textContent = form.dataset.submittingLabel || form.dataset.localizedSending || (document.documentElement.lang === "fa" ? "در حال ارسال..." : document.documentElement.lang === "ar" ? "جارٍ الإرسال..." : "Submitting...");
       }
 
       try {
@@ -1442,7 +1568,7 @@ const bindInquiryForms = () => {
       } catch (error) {
         form.dataset.submitting = "false";
         console.error("Inquiry submission failed", error);
-        window.alert(form.dataset.errorLabel || (document.documentElement.lang === "fa" ? "ارسال انجام نشد. لطفاً دوباره تلاش کنید یا با فروش تماس بگیرید." : document.documentElement.lang === "ar" ? "تعذر الإرسال. حاول مرة أخرى أو تواصل مع فريق المبيعات." : "Submission failed. Please try again or contact our sales team."));
+        window.alert(form.dataset.errorLabel || form.dataset.localizedError || (document.documentElement.lang === "fa" ? "ارسال انجام نشد. لطفاً دوباره تلاش کنید یا با فروش تماس بگیرید." : document.documentElement.lang === "ar" ? "تعذر الإرسال. حاول مرة أخرى أو تواصل مع فريق المبيعات." : "Submission failed. Please try again or contact our sales team."));
         if (submitButton) {
           submitButton.disabled = false;
           submitButton.textContent = originalLabel;
