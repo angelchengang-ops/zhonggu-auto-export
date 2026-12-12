@@ -1,4 +1,5 @@
 const {chromium}=require("playwright");
+const {verifyFormLanguages}=require("./inquiry-locale-scenarios.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,".."), origin="http://localhost:8765";
@@ -13,8 +14,9 @@ const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; ch
   for(const width of [390,1280]){
    const queue=[...pages];
    await Promise.all(Array.from({length:6},async()=>{
-    const page=await browser.newPage({viewport:{width,height:844}});
-    await page.route("**/*",async route=>{
+    const context=await browser.newContext({viewport:{width,height:844}});
+    const page=await context.newPage();
+    await context.route("**/*",async route=>{
      const req=route.request(), url=new URL(req.url());
      if(url.origin!==origin)return route.abort();
      if(url.pathname.startsWith("/api/"))return route.fulfill({status:200,contentType:"application/json",body:"{}"});
@@ -49,10 +51,13 @@ const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; ch
        return errors;
       });
       assert.deepEqual(problems,[]);
+      if (["geely-coolray-manual-super-power-edition.html", "bestune-yueyi-03-2026-445km-zhixuan-edition.html", "bestune-yueyi-03-2026-565km-xinxiang-edition.html"].includes(name)) {
+        await verifyFormLanguages(page, origin + "/" + name);
+      }
       checked++;
      }catch(e){failures.push({name,width,error:e.message.slice(0,350)});}
     }
-    await page.close();
+    await context.close();
    }));
   }
  }finally{await browser.close();}
