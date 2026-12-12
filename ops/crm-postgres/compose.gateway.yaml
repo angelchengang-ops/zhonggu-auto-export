@@ -1,0 +1,17 @@
+# Apply together with compose.yaml AFTER loading schema.sql and provisioning a
+# read-only key file readable by UID 17761. Route TLS only to this loopback port.
+services:
+  gateway:
+    build: .
+    restart: unless-stopped
+    environment:
+      CRM_KEY_FILE: /run/secrets/crm_gateway_key
+    volumes:
+      - crm_socket:/var/run/postgresql
+      - ./private/gateway.key:/run/secrets/crm_gateway_key:ro
+    ports:
+      - "127.0.0.1:18746:8080"
+    mem_limit: 128m
+    depends_on:
+      db:
+        condition: service_healthy

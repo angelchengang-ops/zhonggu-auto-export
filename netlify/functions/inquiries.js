@@ -89,15 +89,9 @@ const clickFallbackBody = (event = {}) => ({
   createdAt: new Date().toISOString()
 });
 
-const forwardWebhook = async (lead) => {
-  const url = process.env.ZHONGGU_LEAD_WEBHOOK_URL;
-  if (!url) return false;
-  const headers = { "Content-Type": "application/json" };
-  if (process.env.ZHONGGU_LEAD_WEBHOOK_SECRET) headers["X-Zhonggu-Lead-Secret"] = process.env.ZHONGGU_LEAD_WEBHOOK_SECRET;
-  const response = await fetch(url, { method: "POST", headers, body: JSON.stringify({ success: true, lead }) });
-  if (!response.ok) throw new Error("Lead webhook failed with HTTP " + response.status);
-  return true;
-};
+const intake = require("../lib/crm-intake");
+const {mode} = require("../lib/crm-postgres");
+const forwardWebhook = intake.forwardWebhook;
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
@@ -179,9 +173,16 @@ exports.handler = async (event) => {
 
     console.info("[inquiries] received", { path: event.path, source: lead.source, sourceType: lead.sourceType, eventType: lead.eventType || "" });
 
+    // Public callers may supply historical forms fields, but may not select the
+    // CRM row ID of another customer when staging a new durable receipt.
+    const backend = await mode();
+    if (!isTest && backend !== "blobs") {
+      lead.id = require("./crm-store").leadId(isClickEvent ? "WA" : "INQ");
+      lead.sourceSubmissionId = "";
+    }
     let saved;
     try {
-      saved = await createLead(lead, event, { kind: isClickEvent ? "whatsapp_click" : "website", isTest });
+      saved = backend !== "blobs" ? await intake.accept(lead) : await createLead(lead, event, { kind: isClickEvent ? "whatsapp_click" : "website", isTest });
       results.blobs = true;
       results.storage = saved.storage;
       Object.assign(lead, saved.lead);
@@ -207,7 +208,7 @@ exports.handler = async (event) => {
     }
 
     if (lead.is_test) results.externalActionsSuppressed = true;
-    else if (!results.duplicate) {
+    else if (!results.duplicate && saved.storage !== "netlify-intake") {
       const dingTalk = !isClickEvent && lead.sourceType === "website"
         ? queueInquiry(lead, event).catch(() => console.error("[inquiries] DingTalk queue unavailable", { id: String(lead.id).slice(0, 100) }))
         : null;

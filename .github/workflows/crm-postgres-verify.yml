@@ -1,0 +1,49 @@
+name: CRM PostgreSQL integration
+on:
+  push:
+    branches: [crm/nas-postgres-20261212]
+  pull_request:
+    paths: ['ops/crm-postgres/**', 'netlify/lib/crm-postgres.js', 'netlify/lib/crm-intake.js', 'netlify/functions/crm-store.js']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_integration_test
+          POSTGRES_PASSWORD: isolated-ci-password
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: isolated-ci-password
+      PGDATABASE: crm_integration_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci && npm run build && npm test && npm run check:site
+      - run: python -m venv /tmp/crm-ci && /tmp/crm-ci/bin/pip install 'psycopg[binary]==3.2.13'
+      - run: psql --set ON_ERROR_STOP=on -f ops/crm-postgres/schema.sql
+      - run: /tmp/crm-ci/bin/python ops/crm-postgres/check_storage.py
+      - name: Test full dump and restore in a second isolated database
+        run: |
+          container=$(docker ps --filter ancestor=postgres:16 --format '{{.ID}}')
+          docker exec "$container" pg_dump -U postgres -Fc crm_integration_test > /tmp/crm-ci.dump
+          createdb crm_restore_test
+          docker exec -i "$container" pg_restore -U postgres --exit-on-error -d crm_restore_test < /tmp/crm-ci.dump
+          for db in crm_integration_test crm_restore_test; do
+            psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c "
+              SELECT jsonb_agg(document ORDER BY id) FROM crm.lead;
+              SELECT jsonb_agg(document ORDER BY lead_id,ordinal) FROM crm.note;
+              SELECT jsonb_agg(lead_id ORDER BY lead_id) FROM crm.owner_test;
+              SELECT jsonb_object_agg(key,document) FROM crm.metadata;" > "/tmp/$db.txt"
+          done
+          cmp /tmp/crm_integration_test.txt /tmp/crm_restore_test.txt
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium
+      - run: node tests/crm-sales-browser.cjs && node tests/public-inquiry-browser.cjs

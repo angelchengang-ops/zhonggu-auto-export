@@ -1,0 +1,82 @@
+services:
+  db:
+    image: postgres:16
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zhonggu_crm
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    # Bootstrap a random password inside the container. Only the isolated Unix
+    # socket is enabled; neither credentials nor a TCP listener leave the NAS.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if ! getent passwd crm_gateway >/dev/null; then
+          useradd --uid 17761 --no-create-home crm_gateway
+        fi
+        export POSTGRES_PASSWORD="$$(head -c 48 /dev/urandom | base64)"
+        exec docker-entrypoint.sh postgres -c listen_addresses='' -c shared_buffers=64MB -c max_connections=24
+    volumes:
+      - crm_data:/var/lib/postgresql/data
+      - crm_socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "gosu", "postgres", "psql", "-XAt", "-d", "zhonggu_crm", "-c", "SELECT 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+    mem_limit: 384m
+    network_mode: none
+  schema:
+    image: postgres:16
+    pull_policy: never
+    network_mode: none
+    user: postgres
+    restart: "no"
+    volumes:
+      - crm_socket:/var/run/postgresql
+      - ./schema.sql:/opt/crm/schema.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", "zhonggu_crm", "-f", "/opt/crm/schema.sql"]
+  backup:
+    image: postgres:16
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - crm_socket:/var/run/postgresql
+      - ./backups:/backups
+    network_mode: none
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        chown postgres:postgres /backups
+        chmod 0700 /backups
+        exec gosu postgres sh -ec '
+          umask 077
+          while :; do
+            day=$$(date +%F)
+            dest=/backups/crm-$$day.dump
+            if [ "$$(date +%H%M)" -ge 2100 ] && [ ! -f "$$dest" ]; then
+              tmp=$$(mktemp /backups/.crm-XXXXXX)
+              if pg_dump -Fc --dbname=zhonggu_crm --file="$$tmp" && pg_restore --list "$$tmp" >/dev/null; then
+                mv "$$tmp" "$$dest"
+                find /backups -name "crm-????-??-??.dump" -type f -mtime +14 -delete
+              else
+                rm -f "$$tmp"
+                echo "CRM database backup failed" >&2
+              fi
+            fi
+            sleep 60
+          done'
+    mem_limit: 160m
+volumes:
+  crm_data:
+  crm_socket:

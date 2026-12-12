@@ -1,3 +1,4 @@
+const postgres = require("../lib/crm-postgres");
 const crypto = require("crypto");
 const { normalizeAttribution } = require("../../scripts/lib/lead-attribution");
 const legacyRecovery = require('../../scripts/lib/approved-test-recovery');
@@ -80,6 +81,10 @@ const getBlobStore = async () => {
 };
 
 const readJson = async (key, fallback) => {
+  if (await postgres.mode() === "postgres") {
+    if (key === LEADS_KEY) return (await postgres.rpc({op:"snapshot", scope:{kind:"all"}})).items;
+    return (await postgres.rpc({op:"getMeta", key})) ?? clone(fallback);
+  }
   const store = await getBlobStore();
   if (!store) return clone(key === LEADS_KEY ? memory.leads : (key === RECOVERY_KEY ? memory.legacyTestIsolation || fallback : memory.settings || fallback));
   try {
@@ -90,8 +95,18 @@ const readJson = async (key, fallback) => {
   }
 };
 
+const writableMode = async () => {
+  const current = await postgres.mode();
+  if (current === "drain") throw Object.assign(new Error("CRM 正在切换数据存储，请稍后重试"), {statusCode:503,code:"CRM_DRAIN"});
+  return current;
+};
 const writeJson = async (key, value) => {
+  const backend = await writableMode();
   if(key===LEADS_KEY) throw new Error("Use conditional CRM lead mutation");
+  if (backend === "postgres") {
+    await postgres.rpc({op:"setMeta", key, value});
+    return {ok:true,storage:"postgres"};
+  }
   const store = await getBlobStore();
   if (!store) {
     if (key === LEADS_KEY) memory.leads = clone(value);
@@ -275,7 +290,22 @@ const restoreApprovedTestIsolation = async (fingerprint) => {
 
 // Every writer of leads.json must recompute its change against a fresh, strong snapshot.
 const { mutateSnapshot } = require("../lib/crm-conditional-write");
-const mutateLeads = async (transform) => {
+const mutateLeads = async (transform, scope = {kind:"all"}) => {
+  const backend = await writableMode();
+  if (backend === "postgres") {
+    const registry = await readJson(RECOVERY_KEY, {});
+    return postgres.mutateRows(async raw => {
+      const items = raw.map(item => legacyRecovery.applyIsolation(normalizeLead(structuredClone(item)), registry));
+      const original = new Map(items.map((item, i) => [item.id, {normalized:structuredClone(item), raw:raw[i]}]));
+      const result = await transform(items);
+      if (result.items) result.items = result.items.map(item => {
+        const prior = original.get(item.id);
+        if (prior && require("node:util").isDeepStrictEqual(prior.normalized, item)) return prior.raw;
+        return {...prior?.raw, ...item};
+      });
+      return result;
+    }, scope);
+  }
   const store = await getBlobStore();
   return mutateSnapshot({
     store, key: LEADS_KEY,
@@ -342,17 +372,20 @@ const importNetlifyFormsIfConfigured = async () => {
 // Keep manual classifications separate from the original customer records.
 const manualPrefix = "owner-test-inquiries/";
 async function markedIds() {
+  if (await postgres.mode() === "postgres") return new Set(await postgres.rpc({op:"marked"}));
   const store = await getBlobStore();
   if (!store) return new Set(memory.manualIds || []);
   const { blobs } = await store.list({prefix: manualPrefix});
   return new Set(blobs.map(({key}) => decodeURIComponent(key.slice(manualPrefix.length))));
 }
 async function setManualTest(id, enabled) {
+  const backend = await writableMode();
   const original = (await readLeadsRaw()).find(item => item.id === id);
   if (!original) return false;
   if (original.is_test || sourceTypeOf(original) === "whatsapp_click") {
     throw Object.assign(new Error("仅可对正式询盘执行此操作"), {statusCode:409});
   }
+  if (backend === "postgres") return postgres.rpc({op:"mark", id, enabled});
   const store = await getBlobStore();
   if (store) {
     const key = manualPrefix + encodeURIComponent(id);
@@ -369,7 +402,7 @@ async function setManualTest(id, enabled) {
 
 const readLeads = async (options = {}) => {
   let formsImport = null;
-  if (options.syncForms) {
+  if (options.syncForms && await postgres.mode() !== "drain") {
     try { formsImport = await importNetlifyFormsIfConfigured(); }
     catch (error) { formsImport = { enabled: true, imported: 0, error: error.message }; }
   }
@@ -417,7 +450,7 @@ const createLead = async (body, event = {}, options = {}) => {
     throw Object.assign(new Error("询盘编号已存在，请刷新后重试"),{statusCode:409});
   }
   return {items:mergeLeads(existing,[lead]),value:{lead,ok:true,storage:"netlify-blobs"},includeStorage:true};
-  });
+  }, options.manualActor ? {kind:"all"} : {kind:"create", id:lead.id, submissionId:lead.submissionId, sourceSubmissionId:lead.sourceSubmissionId, test_id:lead.test_id});
 };
 
 const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
@@ -491,7 +524,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   next.interestedModel = next.interestedModel || next.vehicle;
   existing[index] = normalizeLead(next);
   return {items:existing,value:{before:current,after:existing[index]}};
-  });
+  }, {kind:"ids", ids:[id]});
   if(!outcome) return null;
   if(onSaved) await onSaved(outcome.before,outcome.after);
   return outcome.after;
@@ -739,6 +772,7 @@ const writeWhatsappSettings = async (settings, user = {}) => {
 
 module.exports = {
   assignedName,
+  getBlobStore,
   blobDebug,
   buildDailyReport,
   buildStats,
