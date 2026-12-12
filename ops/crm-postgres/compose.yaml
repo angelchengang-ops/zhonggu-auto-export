@@ -21,12 +21,25 @@ services:
       - crm_data:/var/lib/postgresql/data
       - crm_socket:/var/run/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-q", "-U", "postgres", "-d", "zhonggu_crm"]
+      test: ["CMD", "gosu", "postgres", "psql", "-XAt", "-d", "zhonggu_crm", "-c", "SELECT 1"]
       interval: 30s
       timeout: 5s
       retries: 4
     mem_limit: 384m
     network_mode: none
+  schema:
+    image: postgres:16
+    pull_policy: never
+    network_mode: none
+    user: postgres
+    restart: "no"
+    volumes:
+      - crm_socket:/var/run/postgresql
+      - ./schema.sql:/opt/crm/schema.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", "zhonggu_crm", "-f", "/opt/crm/schema.sql"]
   backup:
     image: postgres:16
     pull_policy: never

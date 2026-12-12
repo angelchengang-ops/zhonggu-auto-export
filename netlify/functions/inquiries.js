@@ -175,13 +175,14 @@ exports.handler = async (event) => {
 
     // Public callers may supply historical forms fields, but may not select the
     // CRM row ID of another customer when staging a new durable receipt.
-    if (!isTest && mode() !== "blobs") {
+    const backend = await mode();
+    if (!isTest && backend !== "blobs") {
       lead.id = require("./crm-store").leadId(isClickEvent ? "WA" : "INQ");
       lead.sourceSubmissionId = "";
     }
     let saved;
     try {
-      saved = mode() !== "blobs" ? await intake.accept(lead) : await createLead(lead, event, { kind: isClickEvent ? "whatsapp_click" : "website", isTest });
+      saved = backend !== "blobs" ? await intake.accept(lead) : await createLead(lead, event, { kind: isClickEvent ? "whatsapp_click" : "website", isTest });
       results.blobs = true;
       results.storage = saved.storage;
       Object.assign(lead, saved.lead);

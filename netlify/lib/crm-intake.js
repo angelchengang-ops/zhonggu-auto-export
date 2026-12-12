@@ -37,7 +37,7 @@ async function forwardWebhook(lead) {
 }
 
 async function deliver(store, key, event) {
-  if (mode() !== "postgres") return;
+  if (await mode() !== "postgres") return;
   const lead = await store.get(rawKey(key), strong);
   if (!lead) return;
   // The immutable intake ID is also the database ID on every replay.
@@ -74,7 +74,7 @@ async function accept(lead) {
 }
 
 async function drain(event) {
-  if (mode() !== "postgres") return {checked:0,errors:0};
+  if (await mode() !== "postgres") return {checked:0,errors:0};
   const store = await getBlobStore();
   if (!store) throw new Error("Durable intake storage unavailable");
   let checked = 0, errors = 0;

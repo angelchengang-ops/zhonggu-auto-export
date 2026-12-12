@@ -2,8 +2,15 @@ const {createHmac} = require("node:crypto");
 const {isDeepStrictEqual} = require("node:util");
 const {setTimeout: delay} = require("node:timers/promises");
 
-function mode() {
-  const value = process.env.CRM_STORAGE_MODE || "blobs";
+async function mode() {
+  let value = process.env.CRM_STORAGE_MODE || "blobs";
+  if (value === "controlled") {
+    const store = await require("../functions/crm-store").getBlobStore();
+    if (!store) throw new Error("CRM cutover state unavailable");
+    const state = await store.get("pg-cutover/state", {type:"json", consistency:"strong"});
+    if (!state) throw new Error("Initialize CRM cutover state before enabling the release");
+    value = state.mode;
+  }
   if (!["blobs", "drain", "postgres"].includes(value)) throw new Error("Unknown CRM storage mode");
   return value;
 }
