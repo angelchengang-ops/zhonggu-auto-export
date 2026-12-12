@@ -1,7 +1,7 @@
 const {createHash} = require("node:crypto");
 const {isDeepStrictEqual} = require("node:util");
 const {captureSource} = require("../export.cjs");
-const {rpc} = require("../../../netlify/lib/crm-postgres");
+const {rpc, mode} = require("../../../netlify/lib/crm-postgres");
 
 // Run once, solely in the authorized production deployment. The copy stays in
 // the private source store. Neither the publish directory nor build logs get customer data.
@@ -20,7 +20,31 @@ module.exports.onPostBuild = async function () {
     token
   });
   const prefix = "pg-cutover/preflight-20261212/";
-  if (await store.get(prefix+"complete", {type:"json", consistency:"strong"})) return;
+  if (await store.get(prefix+"complete", {type:"json", consistency:"strong"})) {
+    // Compare once while Blobs remains authoritative. This receipt never grants a cutover.
+    const key = prefix + "controlled-comparison";
+    if (process.env.CRM_STORAGE_MODE !== "controlled" || await store.get(key)) return;
+    if (await mode() !== "blobs") return;
+    const source = await captureSource(store);
+    const target = (await rpc({op:"snapshot", scope:{kind:"all"}})).items;
+    const byId = rows => new Map(rows.map(row => [row.id, row]));
+    const marked = (await rpc({op:"marked"})).sort();
+    const metadata = {};
+    for (const name of ["whatsapp-settings.json", "approved-test-isolation-20260903.json"]) {
+      const value = await rpc({op:"getMeta", key:name});
+      if (value !== null) metadata[name] = value;
+    }
+    const summary = {
+      sourceRecords:source.leads.length, targetRecords:target.length,
+      recordsEqual:source.leads.length === target.length && isDeepStrictEqual(byId(source.leads), byId(target)),
+      sourceMarks:source.marked.length, targetMarks:marked.length,
+      marksEqual:isDeepStrictEqual(source.marked, marked),
+      metadataEqual:isDeepStrictEqual(source.metadata, metadata)
+    };
+    await store.setJSON(key, {at:new Date().toISOString(), etag:source.etag, summary}, {onlyIfNew:true});
+    console.log("CRM controlled readiness", JSON.stringify(summary));
+    return;
+  }
 
   const probe = await rpc({op:"snapshot", scope:{kind:"ids",ids:[]}});
   if (!Array.isArray(probe.items) || probe.items.length || !probe.version) throw Error("CRM production transport check failed");
