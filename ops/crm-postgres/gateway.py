@@ -1,0 +1,85 @@
+"""Private, authenticated JSON interface for the existing server-side CRM logic."""
+import hashlib
+import hmac
+import json
+import os
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import psycopg
+from psycopg.types.json import Jsonb
+from storage import Conflict, commit, snapshot
+
+SECRET = Path(os.environ["CRM_KEY_FILE"]).read_bytes().strip()
+if len(SECRET) < 32:
+    raise RuntimeError("CRM transport key must be provisioned")
+DSN = "dbname=zhonggu_crm user=crm_gateway host=/var/run/postgresql connect_timeout=3"
+META = {"approved-test-isolation-20260903.json", "whatsapp-settings.json"}
+
+
+def dispatch(conn, data):
+    op = data.get("op")
+    if op == "snapshot":
+        return snapshot(conn, data["scope"])
+    if op == "commit":
+        return commit(conn, data["scope"], data["version"], data["records"])
+    if op == "marked":
+        return [row[0] for row in conn.execute("SELECT lead_id FROM crm.owner_test ORDER BY lead_id")]
+    if op == "mark":
+        if data["enabled"] is True:
+            conn.execute("INSERT INTO crm.owner_test VALUES (%s) ON CONFLICT DO NOTHING", (data["id"],))
+        elif data["enabled"] is False:
+            conn.execute("DELETE FROM crm.owner_test WHERE lead_id=%s", (data["id"],))
+        else:
+            raise ValueError("Invalid mark")
+        return True
+    if op in ("getMeta", "setMeta") and data.get("key") in META:
+        if op == "setMeta":
+            conn.execute("INSERT INTO crm.metadata VALUES (%s,%s) ON CONFLICT (key) DO UPDATE SET document=excluded.document",
+                         (data["key"], Jsonb(data["value"])))
+            return True
+        row = conn.execute("SELECT document FROM crm.metadata WHERE key=%s", (data["key"],)).fetchone()
+        return row[0] if row else None
+    raise ValueError("Unknown operation")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Never log customer payloads or authentication headers.
+
+    def reply(self, status, value):
+        payload = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self):
+        try:
+            if self.path != "/crm-storage/v1":
+                return self.reply(404, {})
+            size = int(self.headers.get("Content-Length", 0))
+            stamp = self.headers.get("X-CRM-Time", "")
+            if not 0 < size <= 4_000_000 or not stamp.isdigit() or abs(time.time()-int(stamp)) > 60:
+                return self.reply(403, {})
+            self.connection.settimeout(10)
+            body = self.rfile.read(size)
+            signature = hmac.new(SECRET, stamp.encode()+b"."+body, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(signature, self.headers.get("X-CRM-Signature", "")):
+                return self.reply(403, {})
+            with psycopg.connect(DSN, options="-c statement_timeout=10000") as conn:
+                result = dispatch(conn, json.loads(body))
+            self.reply(200, result)
+        except (ValueError, KeyError, TypeError):
+            self.reply(400, {})
+        except Conflict:
+            self.reply(409, {})
+        except (OSError, psycopg.Error):
+            self.reply(503, {})
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!storage.py
+!gateway.py
+!migrate.py
+!schema.sql

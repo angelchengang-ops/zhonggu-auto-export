@@ -1,0 +1,4 @@
+private/
+backups/
+__pycache__/
+*.dump
