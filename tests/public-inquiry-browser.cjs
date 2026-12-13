@@ -6,6 +6,9 @@ const root=path.resolve(__dirname,".."), origin="http://localhost:8765";
 const excluded=new Set(["node_modules","admin","ops","docs","tests","tmp","data","media-inbox","media-processed","media-trash"]);
 function walk(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{if(e.name.startsWith(".")||excluded.has(e.name))return [];const p=path.join(dir,e.name);return e.isDirectory()?walk(p):e.isFile()&&p.endsWith(".html")?[p]:[];});}
 const pages=walk(root).filter(p=>/<form[^>]+class=["'][^"']*\binquiry-form\b/.test(fs.readFileSync(p,"utf8"))).map(p=>path.relative(root,p).split(path.sep).join("/"));
+const { guides, links, fileFor, routes } = require("../scripts/install-buyer-guides");
+const guidePages = new Set([...Object.keys(guides), ...Object.keys(links)].map(key => fileFor(routes[key])));
+for (const file of guidePages) assert.ok(pages.includes(file), file);
 const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8"};
 (async()=>{
  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
@@ -30,6 +33,18 @@ const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; ch
      try{
       await page.goto(origin+"/"+name,{waitUntil:"domcontentloaded",timeout:15000});
       await page.waitForFunction(()=>document.querySelectorAll("form.inquiry-form").length>0&&Array.from(document.querySelectorAll("form.inquiry-form")).every(f=>f.dataset.channelsReady==="true"&&f.dataset.submitBound==="true"),null,{timeout:5000});
+      if (guidePages.has(name)) {
+        const guide = page.locator("#buyer-guide");
+        assert.equal(await guide.count(), 1);
+        assert.ok(await guide.isVisible());
+        assert.ok(await guide.evaluate(section => {
+          const visible = [section, ...section.querySelectorAll("a, h2, p")];
+          return visible.every(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= -1 && rect.right <= window.innerWidth + 1;
+          }) && !section.querySelector("form") && section.querySelectorAll("a").length >= 2;
+        }), "Buyer guide must fit the viewport and preserve the separate inquiry form");
+      }
       const problems=await page.evaluate(()=>{
        const errors=[];
        for(const f of document.querySelectorAll("form.inquiry-form")){
