@@ -2,14 +2,23 @@ const phoneRules = require("../../scripts/lib/phone");
 const {createHash} = require("node:crypto");
 
 const limits = Object.freeze({
-  name:120, country:100, language:50, market:100, whatsapp:40, whatsappUsername:36,
+  name:120, country:100, customerType:12, companyName:180, language:50, market:100, whatsapp:40, whatsappUsername:36,
   email:254, vehicle:300, quantity:30, quoteType:30, destinationPort:180
 });
 const fields = Object.keys(limits);
 function fail(message, statusCode=400) { throw Object.assign(new Error(message),{statusCode}); }
+const types = ["待确认","个人客户","汽车经销商","其他"];
+function customerInfo(input) {
+  const customerType=input.customerType===undefined ? types[0] : input.customerType;
+  const companyName=input.companyName===undefined ? "" : input.companyName;
+  if(!types.includes(customerType))fail("请选择有效的客户类型。");
+  if(typeof companyName!=="string" || companyName.length>limits.companyName || /[\u0000-\u001f\u007f]/.test(companyName))
+    fail("公司名称最多 180 个字符，不能包含换行。");
+  return {customerType,companyName:companyName.trim()};
+}
 function snapshot(lead) {
   return Object.fromEntries(fields.map(key => [key, key==="whatsapp"
-    ? (lead.whatsappReview==="manual_verified" ? "+"+lead.whatsapp : lead.rawWhatsapp || lead.whatsapp || "") : lead[key] || ""]));
+    ? (lead.whatsappReview==="manual_verified" ? "+"+lead.whatsapp : lead.rawWhatsapp || lead.whatsapp || "") : lead[key] || (key==="customerType" ? types[0] : "")]));
 }
 function version(lead) {
   return createHash("sha256").update(JSON.stringify([lead.id, lead.updatedAt, lead.assignedTo,
@@ -17,6 +26,7 @@ function version(lead) {
 }
 function detail(lead, user) {
   const {profileRecord, raw, ...item} = lead;
+  item.customerType ||= types[0];
   item.profileVersion = version(lead);
   if (user.role === "admin") {
     item.raw = raw;
@@ -103,6 +113,8 @@ function edit(current, input, user, others) {
       fail("包含不可编辑的字段，或输入过长、含有换行。");
     next[key]=value.trim();
   }
+  if(Object.hasOwn(changes,"customerType") || Object.hasOwn(changes,"companyName"))
+    customerInfo(next);
   if (Object.hasOwn(changes,"name") && !next.name) fail("请填写客户姓名。");
   if (Object.hasOwn(changes,"quantity") && next.quantity && !/^[1-9]\d{0,6}$/.test(next.quantity))
     fail("数量请填写正整数，未确认可留空。");
@@ -148,4 +160,4 @@ function edit(current, input, user, others) {
     diff.whatsappReview=["人工已核实",next.whatsapp?"格式正常":"无号码"];
   return recordEdit(current,next,user,diff,keepVerification && current.profileRecord?.verification);
 }
-module.exports={edit,detail,version,reviewWhatsapp};
+module.exports={edit,detail,version,reviewWhatsapp,customerInfo};

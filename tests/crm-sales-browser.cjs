@@ -68,11 +68,20 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
     await page.locator("#manualFeedback").waitFor({state:"visible"});
     assert.equal(posts.length,0);
   }else await page.locator("#manualAssigned").selectOption("fixture-sales");
+  const type=dialog.locator('[name="customerType"]'),company=dialog.locator('[name="companyName"]');
+  assert.deepEqual(await type.locator("option").allTextContents(),["待确认","个人客户","汽车经销商","其他"]);
+  assert.equal(await type.inputValue(),"待确认");
+  await type.selectOption("个人客户");
+  assert.equal(await company.isVisible(),false);
+  await type.selectOption("汽车经销商");
+  await company.fill("Test & Motors");
   await page.locator("#manualForm input[name=name]").fill("Fixture customer");
   await page.locator("#manualForm input[name=email]").fill("fixture@example.invalid");
   await page.locator("#saveManual").click();
   await dialog.waitFor({state:"hidden"});
   assert.equal(posts.length,1);
+  assert.equal(posts[0].customerType,"汽车经销商");
+  assert.equal(posts[0].companyName,"Test & Motors");
   assert.equal(posts[0].assignedTo,role==="sales"?undefined:"fixture-sales");
   await page.locator("#manualBtn").click();
   await page.locator("#manualForm input[name=email]").fill("duplicate@example.invalid");
@@ -127,6 +136,12 @@ async function checkReview(browser,actor,width){
    if(path==="/api/admin/inquiry-stats"){stats++;return respond({items:[row()],stats:{}});}
    if(path==="/api/admin/inquiries")return respond({items:[row()],page:1,total:1});
    if(path.endsWith("/QA-review"))return respond({inquiry:lead});
+   if(path.endsWith("/QA-review/profile")){
+     const body=req.postDataJSON();
+     assert.deepEqual(body.changes,{customerType:"其他",companyName:"A & B 手动测试"});
+     lead={...lead,...body.changes,profileVersion:"v1-company"};
+     return respond({inquiry:lead,summary:row()});
+   }
    if(path.endsWith("/whatsapp-review")){
      const body=req.postDataJSON();
      reviews++;
@@ -153,6 +168,24 @@ async function checkReview(browser,actor,width){
    const review=page.locator('[data-detail-action="review-wa"]');
    await page.getByText("Review demo",{exact:true}).click();
    await review.waitFor();
+   const edit=page.locator('[data-detail-action="edit-profile"]');
+   await edit.click();
+   const form=page.locator("#profileForm"),kind=form.locator('[name="customerType"]'),org=form.locator('[name="companyName"]');
+   assert.equal(await kind.inputValue(),"待确认");
+   assert.equal(await org.inputValue(),"");
+   await kind.selectOption("其他");
+   await org.fill("A & B 手动测试");
+   assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await page.locator("#saveProfile").click();
+   await page.locator("#profileDialog").waitFor({state:"hidden"});
+   assert.match(await page.locator("#detailPanel").innerText(),/A & B 手动测试/);
+   await edit.click();
+   assert.equal(await kind.inputValue(),"其他");
+   assert.equal(await org.inputValue(),"A & B 手动测试");
+   await kind.selectOption("个人客户");
+   assert.ok(await org.isVisible());
+   await page.locator("#cancelProfile").click();
+   console.log("PASS CRM customer types and company "+actor.role+" "+width+"px");
    assert.equal(await open.count(),0);
    assert.ok(!(await page.locator("#rows").innerText()).includes("无客户 WhatsApp"));
    await review.click();

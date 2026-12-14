@@ -135,6 +135,7 @@ exports.handler = async (event) => {
     // Both internal roles use the same contact validation. Never accept a client-supplied review state.
     const fields=["name","country","whatsapp","whatsappUsername","email","interestedModel","quantity","quoteType","destinationPort","sourceDetail","message"];
     let input=Object.fromEntries(fields.map(key=>[key,String(body[key]??"").trim()]));
+    Object.assign(input,require("../lib/customer-profile").customerInfo(body));
     const phoneRules=require("../../scripts/lib/phone");
     const raw=input.whatsapp;
     const folded=phoneRules.digits(raw).trim();

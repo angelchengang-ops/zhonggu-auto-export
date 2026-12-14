@@ -24,6 +24,8 @@
     .profile-footer .dialog-actions{margin:0}
     #profileError{color:#b42318;margin:0 0 8px}
     .profile-history{border-top:1px solid #eaecf0;margin-top:16px;padding-top:12px}
+    .dialog-grid .field[hidden]{display:none}
+    .dialog-grid .field:has(select[name="customerType"]):has(+[hidden]){grid-column:1/-1}
     #assignmentDelivery{overflow-wrap:anywhere;margin:0 0 10px;padding:10px 12px;background:#eff6ff;color:#153f75;border-radius:8px;font-size:13px}
     #assignmentDelivery button{border:1px solid #b7cce6;border-radius:6px;padding:5px 9px;color:inherit;background:white;cursor:pointer}
     .profile-history summary{cursor:pointer;font-weight:bold;color:#153f75;padding:6px 0}
@@ -92,7 +94,10 @@
     </form>
   </dialog>
   <dialog id="noteDialog"><form method="dialog" class="dialog-body"><h2 style="margin:0 0 12px;font-size:20px">编辑备注</h2><textarea id="noteInput" placeholder="仅保存备注，不会完成跟进任务"></textarea><div class="dialog-actions"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" id="saveNote" value="default">保存</button></div></form></dialog>
-  <dialog id="manualDialog"><form method="dialog" class="dialog-body" id="manualForm"><h2 style="margin:0 0 12px;font-size:20px">新增线索</h2><div class="dialog-grid"><label class="field"><span>姓名</span><input name="name"></label><label class="field"><span>国家</span><input name="country"></label><label class="field"><span>WhatsApp 手机号</span><input type="tel" name="whatsapp" placeholder="+国家区号和号码"></label><label class="field"><span>WhatsApp 账号</span><input name="whatsappUsername" placeholder="@用户名" autocapitalize="none" spellcheck="false"></label><label class="field"><span>Email</span><input type="email" name="email" placeholder="your@email.com"></label><label class="field"><span>车型</span><input name="interestedModel"></label><label class="field"><span>数量</span><input name="quantity"></label><label class="field"><span>FOB/CIF</span><select name="quoteType"><option>&#26410;&#30830;&#35748;</option><option>FOB</option><option>CIF</option></select></label><label class="field"><span>目的港</span><input name="destinationPort"></label><label class="field"><span>来源类型</span><select name="sourceDetail"><option value="manual">手动录入</option><option value="whatsapp_customer">WhatsApp 客户</option><option value="phone">电话客户</option><option value="exhibition">展会客户</option><option value="referral">老客户转介绍</option><option value="email_reply">开发信回复</option><option value="other">其他</option></select></label><label class="field"><span>负责人</span><select name="assignedTo" id="manualAssigned"></select></label><label class="field" style="grid-column:1 / -1"><span>留言</span><textarea name="message"></textarea></label></div><p id="manualFeedback" role="alert" style="color:#b42318;overflow-wrap:anywhere;margin-top:8px" hidden></p><div class="dialog-actions"><button class="btn" id="cancelManual" type="button">取消</button><button class="btn btn-primary" id="saveManual" type="button">保存</button></div></form></dialog>
+  <dialog id="manualDialog"><form method="dialog" class="dialog-body" id="manualForm"><h2 style="margin:0 0 12px;font-size:20px">新增线索</h2><div class="dialog-grid"><label class="field"><span>姓名</span><input name="name"></label><label class="field"><span>国家</span><input name="country"></label>
+        <label class="field"><span>客户类型</span><select name="customerType"></select></label>
+        <label class="field"><span>公司名称</span><input name="companyName" maxlength="180" dir="auto" placeholder="选填"></label>
+        <label class="field"><span>WhatsApp 手机号</span><input type="tel" name="whatsapp" placeholder="+国家区号和号码"></label><label class="field"><span>WhatsApp 账号</span><input name="whatsappUsername" placeholder="@用户名" autocapitalize="none" spellcheck="false"></label><label class="field"><span>Email</span><input type="email" name="email" placeholder="your@email.com"></label><label class="field"><span>车型</span><input name="interestedModel"></label><label class="field"><span>数量</span><input name="quantity"></label><label class="field"><span>FOB/CIF</span><select name="quoteType"><option>&#26410;&#30830;&#35748;</option><option>FOB</option><option>CIF</option></select></label><label class="field"><span>目的港</span><input name="destinationPort"></label><label class="field"><span>来源类型</span><select name="sourceDetail"><option value="manual">手动录入</option><option value="whatsapp_customer">WhatsApp 客户</option><option value="phone">电话客户</option><option value="exhibition">展会客户</option><option value="referral">老客户转介绍</option><option value="email_reply">开发信回复</option><option value="other">其他</option></select></label><label class="field"><span>负责人</span><select name="assignedTo" id="manualAssigned"></select></label><label class="field" style="grid-column:1 / -1"><span>留言</span><textarea name="message"></textarea></label></div><p id="manualFeedback" role="alert" style="color:#b42318;overflow-wrap:anywhere;margin-top:8px" hidden></p><div class="dialog-actions"><button class="btn" id="cancelManual" type="button">取消</button><button class="btn btn-primary" id="saveManual" type="button">保存</button></div></form></dialog>
   <dialog id="reviewDialog" aria-labelledby="reviewTitle">
     <form class="dialog-body" id="reviewForm" autocomplete="off">
       <h2 id="reviewTitle">核实 WhatsApp 号码</h2>
@@ -125,6 +130,9 @@
       <div class="dialog-grid">
         <label class="field"><span>客户姓名</span><input name="name" maxlength="120" dir="auto"></label>
         <label class="field"><span>国家 / 地区</span><input name="country" maxlength="100" dir="auto"></label>
+        <label class="field"><span>客户类型</span><select name="customerType"></select></label>
+        <label class="field"><span>公司名称</span><input name="companyName" maxlength="180" dir="auto" placeholder="选填"></label>
+        
         <label class="field"><span>沟通语言</span><input name="language" maxlength="50" dir="auto"></label>
         <label class="field"><span>市场</span><input name="market" list="profileMarkets" maxlength="100"></label>
         <datalist id="profileMarkets"></datalist>
@@ -614,7 +622,17 @@
       const actions=converted&&item.convertedLeadId?'<button class="btn btn-green" data-detail-action="view-related" data-lead-id="'+esc(item.convertedLeadId)+'">\u67e5\u770b\u5173\u8054\u7ebf\u7d22</button>':'<button class="btn" data-detail-action="copy-url">\u590d\u5236\u6765\u6e90\u9875\u9762</button>';
       $("detailPanel").innerHTML='<h2>WhatsApp \u70b9\u51fb\u8be6\u60c5</h2><div class="detail-grid">'+fields+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+actions+'</div>';
     }
-    const profileLabels={name:"姓名",country:"国家 / 地区",language:"语言",market:"市场",whatsapp:"WhatsApp 手机号",
+    const customerTypes=["待确认","个人客户","汽车经销商","其他"];
+    function syncCompany(form){
+      const company=form.elements.namedItem("companyName");
+      company.closest("label").hidden=form.elements.namedItem("customerType").value==="个人客户" && !company.value.trim();
+    }
+    for(const form of [$("manualForm"),$("profileForm")]){
+      const type=form.elements.namedItem("customerType");
+      type.replaceChildren(...customerTypes.map((v,i)=>new Option(v,v,i===0,i===0)));
+      type.addEventListener("change",()=>syncCompany(form));
+    }
+    const profileLabels={name:"姓名",country:"国家 / 地区",customerType:"客户类型",companyName:"公司名称",language:"语言",market:"市场",whatsapp:"WhatsApp 手机号",
       whatsappUsername:"WhatsApp 账号",email:"邮箱",vehicle:"车型",quantity:"数量",quoteType:"报价方式",destinationPort:"目的港"};
     const profileDialog=$("profileDialog"), profileForm=$("profileForm");
     let editingProfile=null;
@@ -686,7 +704,7 @@
     function profileHistory(item){
       const record=item.profileRecord;
       if (state.user?.role!=="admin" || !record?.history?.length) return "";
-      const original=Object.entries(profileLabels).map(([key,label])=>detailItem(label,record.original[key])).join("");
+      const original=Object.entries(profileLabels).map(([key,label])=>detailItem(label,record.original[key] || (key==="customerType"?customerTypes[0]:""))).join("");
       const history=record.history.slice().reverse().map(entry=>{
         const changes=Object.entries(entry.changes).map(([key,[before,after]])=>
           "<div>"+esc(key==="whatsappReview"?"号码核实":profileLabels[key]||key)+"　<bdi>"+esc(before||"空")+"</bdi> → <bdi>"+esc(after||"空")+"</bdi></div>").join("");
@@ -713,8 +731,9 @@
         quote.add(new Option(item.quoteType==="Unknown"?"未确认":item.quoteType,item.quoteType));
       for(const key of Object.keys(profileLabels)){
         const value=key==="whatsapp" ? (item.whatsappReview==="manual_verified"?"+"+item.whatsapp:item.rawWhatsapp || item.whatsapp) : item[key];
-        controls.namedItem(key).value=value || (key==="quoteType"?"未确认":"");
+        controls.namedItem(key).value=value || (key==="quoteType"?"未确认":key==="customerType"?customerTypes[0]:"");
       }
+      syncCompany(profileForm);
       editingProfile={id:item.id,version:item.profileVersion,initial:Object.fromEntries(new FormData(profileForm))};
       $("profileHint").textContent=(item.whatsappReview==="pending"?"原号码待核实。保留原号码可单独修改其他资料。":"仅保存本次修改的字段。")+
         " 联系方式请与客户核对，修改后将记录操作人和时间。";
@@ -794,6 +813,7 @@
       const channel=contactChannel(item);
       const contactValue=channel==="email"?item.email:verified?"+"+item.whatsapp:pending?item.whatsappUsername:item.rawWhatsapp||item.whatsapp||item.whatsappUsername;
       const fields=(pending?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):verified?detailItem("号码校验","人工已核实",true):"")
+        +detailItem("客户类型",item.customerType||customerTypes[0])+detailItem("公司名称",item.companyName||"—")
         +detailItem("回复渠道",channel || (pending?"号码待核实":"-"))+detailItem("语言",item.language)+detailItem("客户姓名",customerName)
         +detailItem("回复联系方式",contactValue||"-")+(verified?"":detailItem("国家区号",item.countryCode)+detailItem("本地号码",item.whatsappLocal))
         +detailItem("原始 WhatsApp",item.rawWhatsapp)+detailItem(verified?"核实后的 WhatsApp":"规范 WhatsApp",verified?"+"+item.whatsapp:item.whatsapp)+detailItem("WhatsApp 账号",item.whatsappUsername)+detailItem("Email",item.email)+detailItem("\u56fd\u5bb6",item.country||"-")+detailItem("\u5e02\u573a",item.market||"Other")+detailItem("\u8f66\u578b",vehicle)+detailItem("\u6570\u91cf",item.quantity||"-")+detailItem("FOB/CIF",item.quoteType||item.fobCif||"Unknown")+detailItem("\u76ee\u7684\u6e2f",item.destinationPort||"-")+detailItem("\u6765\u6e90\u7c7b\u578b",sourceLabel)+detailItem("\u6765\u6e90\u5165\u53e3",entryLabel)+detailItem("\u6765\u6e90\u7ec6\u5206",sourceSubType)+detailItem("\u63d0\u4ea4\u65f6\u95f4",fmt(item.createdAt))+detailItem("\u5f53\u524d\u72b6\u6001",displayStatus(item))+detailItem("\u63d0\u4ea4\u6765\u6e90",item.createdFrom)+detailItem("\u6765\u6e90\u6309\u94ae",item.sourceButton)+detailItem("\u6765\u6e90\u9875\u9762",item.sourcePage||item.pageUrl,true)+detailItem("\u6765\u6e90 URL",item.sourceUrl||item.pageUrl,true)+clickFields+duplicateFields+detailItem("\u7559\u8a00",item.message,true);
@@ -895,7 +915,7 @@
     }
     $("assignDialog").addEventListener("cancel",e=>{if($("confirmAssign").disabled)e.preventDefault();});
     $("tabs").addEventListener("click",async e=>{const b=e.target.closest("button[data-tab]");if(!b||state.user?.role!=="admin")return;state.tab=b.dataset.tab;state.due="";taskLink("");state.selectedId="";document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));updateTabHint();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));});
-    $("filters").addEventListener("submit",async e=>{e.preventDefault();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("filters").addEventListener("change",updateExportLink); $("resetFilters").addEventListener("click",async()=>{$("filters").reset();state.due="";history.replaceState(null,"",location.pathname);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("refresh").addEventListener("click",async()=>{await loadDashboard().catch(err=>toast(`刷新失败：${err.message}`,true));}); $("logoutBtn").addEventListener("click",async()=>{sessionStorage.removeItem("zhonggu_admin_user");await fetch("/api/admin/logout",{method:"POST"}).catch(()=>{});window.location.href="/admin/login.html";}); $("manualBtn").addEventListener("click",()=>{ if(!["admin","sales"].includes(state.user?.role)) return; if(state.user.role==="sales"){ $("manualAssigned").replaceChildren(new Option(state.user.name,state.user.id)); $("manualAssigned").disabled=true; } resetManualWarning(); $("manualDialog").showModal(); }); $("cancelManual").addEventListener("click",()=>$("manualDialog").close()); $("manualDialog").addEventListener("cancel",e=>{if($("saveManual").disabled)e.preventDefault();});
+    $("filters").addEventListener("submit",async e=>{e.preventDefault();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("filters").addEventListener("change",updateExportLink); $("resetFilters").addEventListener("click",async()=>{$("filters").reset();state.due="";history.replaceState(null,"",location.pathname);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("refresh").addEventListener("click",async()=>{await loadDashboard().catch(err=>toast(`刷新失败：${err.message}`,true));}); $("logoutBtn").addEventListener("click",async()=>{sessionStorage.removeItem("zhonggu_admin_user");await fetch("/api/admin/logout",{method:"POST"}).catch(()=>{});window.location.href="/admin/login.html";}); $("manualBtn").addEventListener("click",()=>{ if(!["admin","sales"].includes(state.user?.role)) return; if(state.user.role==="sales"){ $("manualAssigned").replaceChildren(new Option(state.user.name,state.user.id)); $("manualAssigned").disabled=true; } resetManualWarning(); syncCompany($("manualForm")); $("manualDialog").showModal(); $("manualDialog").scrollTop=0; }); $("cancelManual").addEventListener("click",()=>$("manualDialog").close()); $("manualDialog").addEventListener("cancel",e=>{if($("saveManual").disabled)e.preventDefault();});
     let manualReviewSnapshot="";
     function resetManualWarning(){manualReviewSnapshot="";$("saveManual").textContent="保存";$("manualFeedback").hidden=true;$("manualFeedback").textContent="";$("manualFeedback").style.color="#b42318";}
     $("manualForm").addEventListener("input",resetManualWarning);
