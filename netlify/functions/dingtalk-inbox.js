@@ -17,23 +17,32 @@ function respond(statusCode, data) {
   };
 }
 
-async function enrichLegacySourcing(items, readCrm) {
+async function currentOwnerItems(items, readCrm) {
   const legacyIds = new Set(items.filter(item =>
     !item.sourceEntry && /^Car Sourcing(?: · |$)/.test(item.vehicle || "")
   ).map(item => item.id));
-  if (!legacyIds.size) return items;
+  if (!items.length) return items;
   try {
     const { items: leads } = await readCrm({ syncForms: false });
     const matches = new Map(leads.filter(lead =>
-      legacyIds.has(lead.id) && lead.sourceEntry === "car_sourcing" && !lead.is_test
+      !lead.is_test && (lead.profileRecord || (legacyIds.has(lead.id) && lead.sourceEntry === "car_sourcing"))
     ).map(lead => [lead.id, lead]));
     return items.map(item => {
       const lead = matches.get(item.id);
+      if (lead?.profileRecord) {
+        const current={...item};
+        for(const key of ["name","country","vehicle","quantity","destinationPort","quoteType","email","whatsapp","whatsappUsername","replyChannel","whatsappReview","countryCode","sourceEntry","listingUrl"]) {
+          current[key]=lead[key] || "";
+        }
+        current.rawWhatsapp=lead.whatsappReview==="pending" ? lead.rawWhatsapp : "";
+        current.usernameUrl=whatsappUsernameUrl(lead.whatsappUsername);
+        current.phone=assignmentPhone(lead);
+        return current;
+      }
       return lead ? { ...item, sourceEntry: lead.sourceEntry, listingUrl: lead.listingUrl, destinationPort: lead.destinationPort } : item;
     });
   } catch {
-    console.warn("[dingtalk-inbox] Unable to enrich legacy sourcing inquiry");
-    return items;
+    throw new Error("Current CRM details unavailable");
   }
 }
 
@@ -127,12 +136,12 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
         const item = await readInquiry(store, ref);
         console.info("[dingtalk-inbox] Owner inquiry detail", { found: Boolean(item) });
         if (!item) return respond(404, { error: "INQUIRY_NOT_FOUND" });
-        const [detail] = await enrichLegacySourcing([item], readCrm);
+        const [detail] = await currentOwnerItems([item], readCrm);
         return respond(200, { item: detail });
       }
       const page = await listInbox(store, before);
       console.info("[dingtalk-inbox] Owner inbox read", { records: page.items.length });
-      return respond(200, { ...page, items: await enrichLegacySourcing(page.items, readCrm) });
+      return respond(200, { ...page, items: await currentOwnerItems(page.items, readCrm) });
     } catch {
       console.error("[dingtalk-inbox] Inbox storage read failed");
       return respond(503, { error: "STORAGE_UNAVAILABLE" });

@@ -42,6 +42,7 @@ exports.handler = async (event) => {
     await afterAssignment(before,after);
     await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});
   }
+  const present = item => require("../lib/customer-profile").detail(item,user);
   const path = url.pathname;
   const parts = partsAfterInquiries(path);
 
@@ -61,7 +62,8 @@ exports.handler = async (event) => {
     const formsImport = user.role === "admin" ? result.formsImport : undefined;
     const filtered = filterLeads(items, url.searchParams);
     if (parts.length && parts[0] !== "export.csv") {
-      const inquiry = items.find((item) => item.id === parts[0]) || null;
+      const match = items.find((item) => item.id === parts[0]);
+      const inquiry = match ? present(match) : null;
       if (inquiry) await security.audit(event,user,"查看询盘",inquiry.id);
       return inquiry
         ? json(200, { ok: true, success: true, inquiry, item: inquiry })
@@ -78,6 +80,23 @@ exports.handler = async (event) => {
     if (!await setManualTest(parts[0], enabled)) return json(404, {success:false, message:"找不到该询盘"});
     await security.audit(event,user,enabled ? "标记为测试" : "恢复为正式询盘",parts[0]);
     return json(200, {success:true});
+  }
+  if (parts.length === 2 && parts[0] && parts[1] === "profile") {
+    if (event.httpMethod !== "POST") return json(405,{success:false,message:"Method not allowed"});
+    if (!["admin","sales"].includes(user.role)) return json(403,{success:false,message:"无权编辑客户资料。"});
+    if (!/application\/json/i.test(event.headers?.["content-type"] || event.headers?.["Content-Type"] || ""))
+      return json(415,{success:false,message:"请从客户详情保存。"});
+    const saved=await require("./crm-store").editProfile(parts[0],parseBody(event),user);
+    if (!saved) return json(404,{success:false,message:"客户已改派或无权编辑，请刷新列表。"});
+    const fields=Object.keys(saved.profileRecord.history.at(-1).changes);
+    // The full history is already durable. Only field names go to the shared activity log.
+    let auditDelayed=false;
+    try {
+      await security.audit(event,user,"修改询盘",saved.id,{
+        changes:Object.fromEntries(fields.map(key=>[key,"已更新，详见询盘"]))
+      });
+    } catch { auditDelayed=true; }
+    return json(200,{ok:true,success:true,inquiry:present(saved),summary:security.summary(saved),auditDelayed});
   }
   const salesCreate = user.role === "sales" && event.httpMethod === "POST" && parts.length === 0;
   if (user.role !== "admin" && !salesCreate) {
@@ -128,7 +147,7 @@ exports.handler = async (event) => {
     if (!id) return json(400, { ok: false, success: false, message: "id is required" });
     const updated = await updateLead(id, body, user, afterUpdate);
     if (!updated) return json(404, { ok: false, success: false, message: "Inquiry not found" });
-    return json(200, { ok: true, success: true, notification, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
+    return json(200, { ok: true, success: true, notification, inquiry: present(updated), item: present(updated), assignedName: assignedName(updated.assignedTo) });
   }
 
   if ((event.httpMethod === "PATCH" || event.httpMethod === "POST") && parts.length >= 1) {
@@ -143,7 +162,7 @@ exports.handler = async (event) => {
       const url = email ? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(current.email) ? "mailto:"+encodeURIComponent(current.email)+"?subject="+encodeURIComponent("Zhonggu Auto Export — "+current.vehicle) : "") : whatsappUrl(current);
       if (!url) return json(400,{success:false,message:"该询盘缺少有效联系方式"});
       await security.audit(event,user,email ? "打开邮件草稿" : "打开 WhatsApp",id);
-      return json(200,{success:true,ok:true,url,inquiry:current,item:current});
+      return json(200,{success:true,ok:true,url,inquiry:present(current),item:present(current)});
     }
     const patch = action === "assign" ? { assignedTo: body.assignedTo ?? body.userId ?? body.salesId ?? "", onlyIfUnassigned: body.onlyIfUnassigned === true }
       : action === "status" ? { status: body.status }
@@ -151,7 +170,7 @@ exports.handler = async (event) => {
       : body;
     const updated = await updateLead(id, patch, user, afterUpdate);
     if (!updated) return json(404, { ok: false, success: false, message: "Inquiry not found" });
-    return json(200, { ok: true, success: true, notification, inquiry: updated, item: updated, assignedName: assignedName(updated.assignedTo) });
+    return json(200, { ok: true, success: true, notification, inquiry: present(updated), item: present(updated), assignedName: assignedName(updated.assignedTo) });
   }
 
   return json(405, { ok: false, success: false, message: "Method not allowed" });
