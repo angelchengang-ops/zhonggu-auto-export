@@ -31,7 +31,7 @@ test("history is derived, seven days without prior penalties, no test/click/term
   assert.equal(f.task(base,start+7*f.DAY-1,start).bucket,"history");
   assert.equal(f.task(base,start+7*f.DAY,start).bucket,"overdue");
   assert.equal(JSON.stringify(base),snapshot);
-  for(const patch of [{status:"lost"},{status:"won"},{status:"closed"},{is_test:true},{sourceType:"whatsapp_click"},{assignedTo:""}]){
+  for(const patch of [{status:"lost"},{status:"closed"},{is_test:true},{sourceType:"whatsapp_click"},{assignedTo:""}]){
     const l={...initial(),...patch};
     assert.equal(f.task(l,at(20),start),null);
     assert.deepEqual(cardList([l],at(20)),[]);
@@ -77,8 +77,18 @@ test("result and explanation are mandatory, ownership, stale write and loss reco
     assert.throws(()=>save(l,"silent",at(12),patch));
   assert.throws(()=>save(l,"won",at(12),{},other));
   assert.throws(()=>save(l,"lost",at(12)));
-  const lost=save(l,"lost",at(12),{reason:"预算不符"});
-  assert.equal(lost.notes[0].reason,"预算不符");
+  assert.throws(()=>save(l,"lost",at(12),{reason:"预算不符"}));
+  const request=save(l,"lost",at(12),{reason:f.reasons[0]});
+  assert.equal(request.notes[0].reason,f.reasons[0]);
+  assert.equal(f.task(request,at(13)).bucket,"review");
+  assert.equal(f.counts([request]).valid,1);
+  assert.throws(()=>save(request,"approve",at(13)));
+  assert.throws(()=>save(request,"replied",at(13)));
+  const rejected=save(request,"reject",at(13),{},admin);
+  assert.equal(f.task(rejected,at(14)).bucket,"today");
+  const lost=save(request,"approve",at(12),{},admin);
+  assert.equal(lost.notes[1].reason,f.reasons[0]);
+  assert.equal(f.counts([lost]).invalid,1);
   assert.equal(f.task(lost,at(13)),null);
   assert.throws(()=>save(lost,"restore",at(13)));
   assert.equal(f.task(save(lost,"restore",at(13),{},admin),at(13)).age,0);
@@ -284,4 +294,63 @@ test("task pagination and statistics use the same scoped records and keep notes 
   assert.equal(all.taskCounts.overdue,3);assert.equal(all.tasksByOwner[other.id].overdue,1);
   query.set("assignedTo",other.id);
   assert.equal((await pageOfInquiries(admin,query,1,10)).total,1);
+});
+
+test("repeat purchases survive new requests, assignments, maintenance and older rows",()=>{
+  const old={...base,status:"won",lastFollowUpAt:new Date(start).toISOString()};
+  assert.equal(f.task(old,start,start).due,start+30*f.DAY);
+  assert.equal(f.describe(old).unknownUnits,1);
+  assert.throws(()=>save(initial(),"won",start,{units:0,order:"A"}));
+  const won=save(initial(),"won",at(12),{units:3,order:"A"});
+  assert.equal(f.task(won,at(12)).due,at(12)+30*f.DAY);
+  assert.throws(()=>save(won,"won",at(13),{units:3,order:" a "}));
+  const next=save(won,"quoted",at(13));
+  const due=f.counts([next],at(15));
+  assert.equal(due.maintenance,1);
+  assert.equal(due.customersWon,1);
+  assert.equal(due.valid,1);
+  const repeat=save(next,"won",at(14),{units:5,order:"B"});
+  const moved=f.reset({...repeat,assignedTo:other.id},at(15));
+  assert.equal(f.describe(moved).dealCount,2);
+  assert.equal(f.describe(moved).dealUnits,8);
+  assert.equal(f.task(moved,at(15)).first,undefined);
+  assert.equal(f.describe(won).dealCount,1);
+  const dealer=save({...repeat,customerType:"汽车经销商"},"maintain",at(15),{priority:true});
+  assert.equal(f.task(dealer,at(15)).due,at(15)+14*f.DAY);
+});
+
+test("five unanswered attempts and 60 days trigger 90 day maintenance without invalidation",()=>{
+  let lead=initial();
+  for(const d of [0,1,4,11,26])lead=save(lead,"silent",start+d*f.DAY);
+  assert.equal(f.counts([lead],start+59*f.DAY).dormant,0);
+  const now=start+60*f.DAY;
+  assert.equal(f.counts([lead],now).dormant,1);
+  assert.equal(f.counts([lead],now).valid,1);
+  assert.equal(f.task(lead,now).due,start+116*f.DAY);
+  assert.equal(f.task(save(lead,"silent",now),now).due,now+90*f.DAY);
+  assert.equal(f.counts([save(lead,"replied",now)],now).dormant,0);
+});
+
+test("portfolio and manager report include overdue first contacts, exclude merged records, and deduplicate daily activity",()=>{
+  const now=at(12,"17:30");
+  const rows=Array.from({length:6},(_,i)=>({...initial(at(12)),id:"QA-"+i}));
+  const checked=save(save(initial(),"quoted",at(12)),"quoted",at(12,"13:00"));
+  const invalid=save({...initial(),id:"bad"},"lost",at(12),{reason:f.reasons[1]},admin);
+  const merged=save({...initial(),id:"dup"},"lost",at(12),{reason:f.duplicateReason,duplicateOf:base.id},admin);
+  const list=[...rows,checked,invalid,merged,{...base,id:"test",is_test:true},{...base,id:"click",source:"whatsapp_click"}];
+  const metrics=f.counts(list,now,start);
+  assert.equal(metrics.total,8);
+  assert.equal(metrics.valid,7);
+  assert.equal(metrics.invalid,1);
+  assert.equal(metrics.firstPending,6);
+  assert.equal(metrics.firstLate,6);
+  assert.equal(metrics.repeatLate,0);
+  for(const key of ["total","valid","invalid","firstPending","firstLate","repeatLate"])
+    assert.equal(f.select(list,key,now).length,metrics[key]);
+  const report=cardList(list,now).find(c=>c.title.includes("日报"));
+  assert.match(report.lines[0],/总数 8 · 有效 7 · 无效 1/);
+  assert.match(report.lines[0],/待首联 6（首联超时 6）/);
+  assert.match(report.lines[0],/已跟进 1，报价 1/);
+  assert.match(report.lines.at(-1),/全公司/);
+  assert.doesNotMatch(JSON.stringify(report),/private-name|fixture@example/);
 });

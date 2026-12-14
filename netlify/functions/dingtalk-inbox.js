@@ -1,3 +1,4 @@
+const {contactPaused}=require("../lib/followup");
 const { whatsappUsernameUrl } = require("../lib/whatsapp-username-url");
 const { assignmentPhone } = require("../lib/assignment-phone");
 const { readLeads } = require("./crm-store");
@@ -25,10 +26,14 @@ async function currentOwnerItems(items, readCrm) {
   try {
     const { items: leads } = await readCrm({ syncForms: false });
     const matches = new Map(leads.filter(lead =>
-      !lead.is_test && (lead.profileRecord || (legacyIds.has(lead.id) && lead.sourceEntry === "car_sourcing"))
+      !lead.is_test && (contactPaused(lead) || lead.profileRecord || (legacyIds.has(lead.id) && lead.sourceEntry === "car_sourcing"))
     ).map(lead => [lead.id, lead]));
     return items.map(item => {
       const lead = matches.get(item.id);
+      if(lead && contactPaused(lead)){
+        const {id,name,country,vehicle,pushedAt}=item;
+        return {id,name,country,vehicle,pushedAt,message:"已暂停联系，请在 CRM 查看。"};
+      }
       if (lead?.profileRecord) {
         const current={...item};
         for(const key of ["name","country","vehicle","quantity","destinationPort","quoteType","email","whatsapp","whatsappUsername","replyChannel","whatsappReview","countryCode","sourceEntry","listingUrl"]) {
@@ -108,6 +113,7 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
           await audit(event, employee, "改派后打开旧卡片", binding.leadId);
           return respond(403, { error: "ACCESS_DENIED" });
         }
+        if(contactPaused(lead))return respond(409,{error:"CONTACT_PAUSED"});
         await audit(event, employee, "从钉钉打开分配询盘", lead.id);
         const { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email } = lead;
         return respond(200, { item: { id, name, country, vehicle, quantity, message, whatsapp, whatsappUsername, email, usernameUrl: whatsappUsernameUrl(whatsappUsername), phone: assignmentPhone(lead) } });
@@ -120,7 +126,7 @@ function createHandler(identify = identifyMember, getStore = openStore, readCrm 
         if(!employee)return respond(403,{error:"ACCESS_DENIED"});
         const {items}=await readCrm({syncForms:false});
         const {refFor}=require("../lib/crm-assignment");
-        const visible=items.filter(l=>!l.is_test && l.assignedTo===employee.id && l.assignmentVersion);
+        const visible=items.filter(l=>!l.is_test && !contactPaused(l) && l.assignedTo===employee.id && l.assignmentVersion);
         const toItem=l=>Object.fromEntries(["id","name","vehicle","country","message","email","whatsapp","whatsappUsername","replyChannel","sourceEntry","listingUrl","destinationPort","pushedAt"].map(k=>[k,k==="pushedAt"?l.updatedAt:l[k]]));
         if(ref){
           const lead=visible.find(l=>refFor(l)===ref);

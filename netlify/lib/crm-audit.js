@@ -54,6 +54,7 @@ function summary(item) {
   const fields = ["id","name","sourceChannel","sourceEntry","sourceDetail","createdAt","updatedAt","status","assignedTo","assignedName","country","market","vehicle","interestedModel","quantity","quoteType","fobOrCif","destinationPort","source","sourceType","replyChannel","whatsappReview","is_test","test_id","test_type","lastFollowUpAt"];
   const result = Object.fromEntries(fields.filter(k => Object.hasOwn(item,k)).map(k => [k,item[k]]));
   if(item.task)result.task=item.task;
+  if(item.followup?.review)result.contactPaused=true;
   if (item.whatsappReview === "pending") result.contactChannel = require("./whatsapp-username-url").whatsappUsernameUrl(item.whatsappUsername) ? "whatsapp" : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email || "") ? "email" : "";
   return result;
 }

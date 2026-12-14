@@ -18,23 +18,35 @@ function recipient(user){
 function groupDay(items,now){
   const groups=new Map();
   function group(id){
-    if(!groups.has(id))groups.set(id,{rows:[],assigned:new Set(),completed:new Set(),lost:new Set()});
+    if(!groups.has(id))groups.set(id,{rows:[],assigned:new Set(),completed:new Set(),lost:new Set(),quoted:new Set(),won:new Set()});
     return groups.get(id);
   }
   for(const l of items){
-    if(!eligible(l))continue;
-    if(l.assignedTo)group(l.assignedTo).rows.push(l);
+    if(!eligible(l)||follow.merged(l))continue;
+    group(l.assignedTo||"").rows.push(l);
     for(const e of l.followup?.events||[]){
       const at=Date.parse(e.at);
       if(!(at>=dayStart(now)&&at<=now))continue;
       if(e.kind==="assign"&&e.owner)group(e.owner).assigned.add(l.id);
-      if(e.actor && Object.hasOwn(follow.results,e.kind)){
+      if(e.kind==="lost")group(e.owner||"").lost.add(l.id);
+      if(e.actor && Object.hasOwn(follow.results,e.kind) && !["invalid","lost"].includes(e.kind)){
         group(e.actor).completed.add(l.id);
-        if(e.kind==="lost")group(e.actor).lost.add(l.id);
+        if(["quoted","won"].includes(e.kind))group(e.actor)[e.kind].add(l.id);
       }
     }
   }
   return groups;
+}
+function reportBlock(name,s,group,showHistory){
+  const history=showHistory?" · 历史待梳理 "+s.history:"";
+  return [
+    "**"+name+"**　总数 "+s.total+" · 有效 "+s.valid+" · 无效 "+s.invalid,
+    "已成交客户 "+s.customersWon+" · 沉睡 "+s.dormant+" · 待核实 "+s.verify+" · 无效待审 "+s.review,
+    "今日新分配 "+group.assigned.size+"，已跟进 "+group.completed.size+"，报价 "+group.quoted.size+
+      "，成交 "+group.won.size+"，新增无效 "+group.lost.size,
+    "待首联 "+s.firstPending+"（首联超时 "+s.firstLate+"） · 今日待办 "+s.today+
+      " · 其他逾期 "+s.repeatLate+" · 其中老客待维护 "+s.maintenance+history
+  ].join("  \n");
 }
 function plan({items,users},now,start){
   const jobs=new Map(), min=minute(now);
@@ -60,14 +72,14 @@ function plan({items,users},now,start){
     s.completed=group.completed.size;
     s.lost=group.lost.size;
     s.remaining=s.overdue+s.new+s.today;
-    const late=rows.filter(l=>{const t=task(l,now,start);return t?.first&&t.stage;}).length;
-    if(s.remaining+s.verify+s.history+s.completed+s.assigned+s.lost){
+    const history=now<start+7*follow.DAY;
+    if(s.total+s.completed+s.assigned+s.lost){
       const warning=id && !recipient(user)?"（钉钉未绑定或停用）":"";
-      report.push(name+warning+" · 新分配 "+s.assigned+"，已跟进 "+s.completed+"，待首联 "+s.new+
-        "，今日待办 "+s.today+"，逾期 "+s.overdue+"（首联超时 "+late+"）"+"，待核实 "+s.verify+"，历史 "+s.history+"，失效 "+s.lost);
+      report.push(reportBlock(name+warning,s,group,history));
     }
-    const summary=["新客户待联系 "+s.new+" · 今日待跟进 "+s.today,"已逾期 "+s.overdue+" · 待核实 "+s.verify,
-      "历史待梳理 "+s.history+" · 今日已跟进 "+s.completed];
+    const summary=["待首联 "+s.firstPending+"（首联超时 "+s.firstLate+"） · 今日待跟进 "+s.today,
+      "其他已逾期 "+s.repeatLate+" · 待核实 "+s.verify+" · 老客待维护 "+s.maintenance,
+      (history?"历史待梳理 "+s.history+" · ":"")+"今日已跟进 "+s.completed];
     if(min>=540 && min<600 && s.remaining+s.verify+s.history)
       enqueue(user,["am",stamp],stamp+" 今日跟进清单",summary);
     if(min>=960 && min<1020 && s.remaining+s.verify+s.history)
@@ -85,9 +97,13 @@ function plan({items,users},now,start){
     }
   }
   if(min>=1050 && min<1080){
-    if(!report.length)report.push("今日暂无跟进动态或待办。");
-    for(let i=0;i<report.length;i+=8)
-      enqueue(owner,["report",stamp,i],stamp+" 销售跟进日报"+(report.length>8?" · "+(i/8+1):""),report.slice(i,i+8));
+    const company={assigned:new Set(),completed:new Set(),lost:new Set(),quoted:new Set(),won:new Set()};
+    for(const group of byOwner.values()){
+      for(const key of Object.keys(company))for(const id of group[key])company[key].add(id);
+    }
+    report.push(reportBlock("全公司（含未分配）",counts(items,now,start),company,now<start+7*follow.DAY));
+    for(let i=0;i<report.length;i+=4)
+      enqueue(owner,["report",stamp,i],stamp+" 销售跟进日报"+(report.length>4?" · "+(i/4+1):""),report.slice(i,i+4));
   }
   return jobs;
 }

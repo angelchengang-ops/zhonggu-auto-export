@@ -50,7 +50,7 @@ exports.handler = async (event) => {
     const detail=require("../lib/customer-profile").detail(item,user);
     delete detail.followup;
     const follow=require("../lib/followup");
-    return {...detail,...follow.describe(item),followupResults:follow.results,lostReasons:follow.reasons};
+    return {...detail,...follow.describe(item),followupResults:follow.options(item,user),lostReasons:follow.reasons};
   };
   const path = url.pathname;
   const parts = partsAfterInquiries(path);
@@ -180,6 +180,8 @@ exports.handler = async (event) => {
       const current = (await readLeads({syncForms:false,id})).items.find(item => item.id === id && (user.role === "admin" || item.assignedTo === user.id));
       if (!current) return json(404,{success:false,message:"找不到该询盘"});
       if(current.is_test) return json(403,{success:false,message:"测试记录为只读"});
+      if(require("../lib/followup").contactPaused(current))
+        return json(409,{success:false,message:"该客户已暂停联系，请先核对客户状态。"});
       const email = action === "contact-email";
       const url = email ? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(current.email) ? "mailto:"+encodeURIComponent(current.email)+"?subject="+encodeURIComponent("Zhonggu Auto Export — "+current.vehicle) : "") : whatsappUrl(current);
       if (!url) return json(400,{success:false,message:"该询盘缺少有效联系方式"});

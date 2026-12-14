@@ -536,15 +536,24 @@ async function editProfile(id, input, user, review=false) {
 }
 
 async function recordFollowup(id,input,user){
+  const linking=user.role==="admin" && Boolean(input?.duplicateOf);
+  const scope=linking?{kind:"all"}:{kind:"ids",ids:[id]};
   return mutateLeads(async items=>{
     const index=items.findIndex(l=>l.id===id);
     const lead=items[index];
     if(!lead || (user.role!=="admin" && (!user.id || user.id!==lead.assignedTo)))return {value:null};
     if((await markedIds()).has(id))throw Object.assign(new Error("测试记录只读。"),{statusCode:403});
     const saved=normalizeLead(follow.complete(lead,input,user));
+    if(follow.merged(saved)){
+      const master=items.find(row=>row.id===saved.followup.duplicateOf);
+      const child=items.some(row=>row.followup?.duplicateOf===id);
+      if(!linking || !master || !follow.eligible(master) || follow.stopped(master) ||
+          master.followup?.review || (await markedIds()).has(master.id) || child || saved.followup.deals.length)
+        throw Object.assign(new Error("请指定可用主客户。含成交或已关联其他询盘的客户须保留为主记录。"),{statusCode:400});
+    }
     items[index]=saved;
     return {items,value:{before:lead,after:saved}};
-  },{kind:"ids",ids:[id]});
+  },scope);
 }
 
 const updateLead = async (id, patch = {}, user = {}, onSaved) => {
@@ -577,7 +586,8 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
     if (current.assignedTo !== next.assignedTo) {
       next.assignmentVersion = crypto.randomUUID();
       if(follow.eligible(next)){
-        if(next.assignedTo && current.status==="lost")next.status="assigned";
+        if(follow.stopped(current) || current.followup?.review)
+          throw Object.assign(new Error("请先完成审核或恢复跟进，再调整负责人。"),{statusCode:409});
         next=follow.reset(next,Date.now());
       }
     }

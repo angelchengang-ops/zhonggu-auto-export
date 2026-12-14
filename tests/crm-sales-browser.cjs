@@ -284,7 +284,13 @@ async function checkTasks(browser,actor,width){
    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
    await page.locator("#saveFollow").click();
    assert.equal(writes,0);
+   await page.locator("#followResult").selectOption("won");
+   assert.ok(await page.locator("#dealUnits").isVisible());
+   assert.ok(await page.locator("#dealOrder").isVisible());
+   await page.locator("#saveFollow").click();
+   assert.equal(writes,0);
    await page.locator("#followResult").selectOption("lost");
+   assert.ok(!await page.locator("#dealUnits").isVisible());
    await page.locator("#followNote").fill("budget feedback");
    await page.locator("#saveFollow").click();
    assert.equal(writes,0);
