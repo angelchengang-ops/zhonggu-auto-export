@@ -1,0 +1,134 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const pg=require("../netlify/lib/crm-postgres");
+const crm=require("../netlify/functions/crm-store");
+const profile=require("../netlify/lib/customer-profile");
+const {assignmentPhone}=require("../netlify/lib/assignment-phone");
+const {createHandler}=require("../netlify/functions/dingtalk-inbox");
+const sales={id:"fixture-sales",name:"Test sales",role:"sales"};
+const admin={id:"fixture-admin",name:"Test admin",role:"admin"};
+const sample=()=>crm.normalizeLead({id:"QA-PROFILE",name:"Before",assignedTo:sales.id,
+  source:"manual",sourceChannel:"sales_self_entry",country:"Spain",market:"Other",vehicle:"A",
+  whatsappReview:"pending",rawWhatsapp:"+225 00000000",assignmentVersion:"one",
+  note:"unchanged",message:"initial inquiry",status:"waiting"});
+
+test("profile validates edits, does not infer a pending number or change ownership",()=>{
+  const current=sample();
+  const edit=(changes,opts={})=>profile.edit(current,{changes,version:profile.version(current),...opts},sales,[]);
+  for(const changes of [{name:""},{whatsapp:"555"},{whatsapp:""},{whatsappUsername:"@123456"},
+    {country:"a\nb"},{email:"bad"},{quantity:"-2"},{quoteType:"other"},{whatsapp:"missing"},
+    {source:"manual"},{assignedTo:"other"},{status:"won"},{message:"overwrite"},{raw:{}},{profileRecord:{}},
+    {is_test:true},{name:"Before"}])assert.throws(()=>edit(changes));
+  const updated=edit({country:"France",vehicle:"B",quoteType:"CIF",quantity:"3",destinationPort:"Test",language:"fr",market:"Europe"});
+  assert.equal(updated.rawWhatsapp,current.rawWhatsapp);
+  assert.equal(updated.whatsappReview,"pending");
+  assert.equal(assignmentPhone(updated).needsReview,true);
+  assert.equal(updated.status,"waiting");
+  assert.equal(updated.assignedTo,sales.id);
+  assert.equal(updated.assignmentVersion,"one");
+  assert.equal(updated.interestedModel,"B");
+  assert.equal(updated.fobOrCif,"CIF");
+  const local=edit({whatsapp:"٢٠٢٥٥٥٠١٠٠"},{callingCode:"+1"});
+  assert.equal(local.whatsapp,"12025550100");
+  assert.equal(local.country,"Spain");
+  assert.equal(local.market,"Other");
+  assert.equal(edit({whatsapp:"００１２０２５５５０１０１"}).whatsapp,"12025550101");
+  assert.equal(edit({whatsapp:"",email:"qa@example.invalid"}).replyChannel,"email");
+  assert.equal(edit({whatsappUsername:"QA.user"}).whatsappUsername,"@QA.user");
+  assert.equal(crm.normalizeLead({profileRecord:updated.profileRecord},{},{kind:"website"}).profileRecord,undefined);
+});
+
+test("profile API retries on conflicts, protects history and returns current contact for CRM and DingTalk",async t=>{
+  const session=require("../netlify/functions/admin-session");
+  const audit=require("../netlify/lib/crm-audit");
+  const events=[];
+  let actor=sales, conflict=false;
+  const rows=[sample(),crm.normalizeLead({id:"QA-other",assignedTo:"elsewhere",email:"other@example.invalid"}),
+    crm.normalizeLead({id:"QA-web",source:"website",assignedTo:sales.id,email:"old@example.invalid"}),
+    {...sample(),id:"QA-click",source:"whatsapp_click",sourceType:"whatsapp_click"},
+    {...sample(),id:"QA-marked"},{...sample(),id:"QA-test",is_test:true}];
+  const send=async req=>{
+    if(req.op==="getMeta")return {};
+    if(req.op==="marked")return ["QA-marked"];
+    if(req.op==="snapshot")return {version:"1",items:structuredClone(rows.filter(l=>req.scope.kind==="all" || req.scope.ids.includes(l.id)))};
+    assert.equal(req.op,"commit");
+    assert.equal(req.records.length,1);
+    if(conflict){conflict=false;rows[0].assignedTo="elsewhere";return {modified:false};}
+    const result=req.records[0];
+    rows[rows.findIndex(row=>row.id===result.id)]=structuredClone(result);
+    return {modified:true};
+  };
+  const mutate=pg.mutateRows;
+  t.mock.method(pg,"mode",async()=>"postgres");
+  t.mock.method(pg,"rpc",send);
+  t.mock.method(pg,"mutateRows",(fn,scope)=>mutate(fn,scope,send));
+  t.mock.method(audit,"audit",async(e,u,kind,id,data)=>events.push({kind,id,data}));
+  // Exercise the real handler regardless of module load order, with a local session stub.
+  const path=require.resolve("../netlify/functions/admin-inquiries");
+  const previous=require.cache[path];
+  delete require.cache[path];
+  t.after(()=>{delete require.cache[path];if(previous)require.cache[path]=previous;});
+  t.mock.method(session,"requireEmployee",async()=>actor);
+  const {handler}=require(path);
+  async function call(id,action="",data){
+    const res=await handler({httpMethod:data?"POST":"GET",path:"/api/admin/inquiries/"+id+action,
+      headers:{"content-type":"application/json"},body:JSON.stringify(data)});
+    return {status:res.statusCode,...JSON.parse(res.body)};
+  }
+  const id=rows[0].id;
+  const get=async()=> (await call(id)).inquiry;
+  const version=(await get()).profileVersion;
+  const save=(changes,v=version,target=id)=>call(target,"/profile",{version:v,changes});
+  assert.equal((await save({name:"X"},version,"QA-other")).status,404);
+  assert.equal((await save({name:"X"},version,"QA-click")).status,403);
+  assert.equal((await save({name:"X"},version,"QA-marked")).status,403);
+  assert.equal((await save({assignedTo:"other"})).status,400);
+  const duplicate=await save({email:"OTHER@example.invalid"});
+  assert.equal(duplicate.status,409);
+  assert.ok(!JSON.stringify(duplicate).includes("QA-other"));
+  const first=await save({whatsapp:"+1 202 555 0100",name:"After"});
+  assert.equal(first.status,200);
+  assert.equal(first.inquiry.whatsapp,"12025550100");
+  assert.equal(first.inquiry.raw,undefined);
+  assert.equal(first.inquiry.profileRecord,undefined);
+  assert.equal(first.summary.whatsappReview,"format_valid");
+  assert.equal(first.summary.replyChannel,"whatsapp");
+  assert.ok(!JSON.stringify(first.summary).includes("12025550100"));
+  assert.equal((await save({country:"conflict"})).status,409);
+  assert.equal((await get()).profileRecord,undefined);
+  const contact=await call(id,"/contact-whatsapp",{});
+  assert.match(contact.url,/wa\.me\/12025550100/);
+  assert.ok(!contact.inquiry.profileRecord);
+  const web=await call("QA-web");
+  const changed=await save({whatsappUsername:"@QA.user"},web.inquiry.profileVersion,"QA-web");
+  assert.equal(changed.inquiry.replyChannel,"whatsapp");
+  assert.equal(changed.inquiry.source,"website_form");
+  assert.equal((await call("QA-web","/contact-whatsapp",{})).url,"https://wa.me/QA.user");
+  const note=await call(id,"/note",{note:"a later note"});
+  assert.equal(note.inquiry.profileRecord,undefined);
+  actor=admin;
+  assert.equal((await save({name:"X"},version,"QA-test")).status,403);
+  const second=await save({vehicle:"Revised"},(await get()).profileVersion);
+  assert.equal(second.status,200);
+  const saved=await get();
+  assert.equal(saved.profileRecord.history.length,2);
+  assert.equal(saved.profileRecord.original.whatsapp,sample().rawWhatsapp);
+  assert.equal(saved.profileRecord.original.name,"Before");
+  assert.deepEqual(saved.profileRecord.history[0].changes.name,["Before","After"]);
+  assert.equal(saved.profileRecord.history[1].actorId,admin.id);
+  assert.equal(saved.raw.name,"Before");
+  assert.equal(saved.message,"initial inquiry");
+  assert.equal(saved.note,"a later note");
+  assert.ok(!JSON.stringify(events).includes("12025550100"));
+  const ding=createHandler(async()=>true,async()=>({get:async()=>({state:"delivered",archive:{lead:{id,name:"Before",whatsappReview:"pending"}}})}),crm.readLeads);
+  const result=await ding({httpMethod:"POST",body:JSON.stringify({code:"fixture",ref:"a".repeat(64)})});
+  const card=JSON.parse(result.body).item;
+  assert.equal(card.name,"After");
+  assert.equal(card.phone.direct,"+12025550100");
+  assert.equal(card.profileRecord,undefined);
+  actor=sales;
+  conflict=true;
+  assert.equal((await save({name:"Obsolete"},saved.profileVersion)).status,404);
+  assert.equal(rows[0].name,"After");
+  assert.equal((await call(id)).status,404);
+});

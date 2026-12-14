@@ -261,6 +261,7 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     is_test: isTest,
     test_type: testType,
     test_id: testId,
+    ...(!options.kind && Array.isArray(body.profileRecord?.history) ? {profileRecord:body.profileRecord} : {}),
     raw: body.raw && typeof body.raw === "object" ? body.raw : body
   };
 };
@@ -422,15 +423,22 @@ const readLeads = async (options = {}) => {
 
 const createLead = async (body, event = {}, options = {}) => {
   const lead = normalizeLead(body, event, options);
+  delete lead.profileRecord;
   lead.assignmentVersion = options.kind==="manual" && lead.assignedTo ? crypto.randomUUID() : "";
   return mutateLeads(async existing => {
   if (lead.is_test && lead.test_id) {
     const duplicate = existing.find((item) => item.is_test && item.test_id === lead.test_id);
-    if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
+    if (duplicate) {
+      const {profileRecord, ...safe} = duplicate;
+      return { value:{ lead: safe, duplicate: true, storage: "existing" } };
+    }
   }
   if (!lead.is_test && lead.submissionId) {
     const duplicate = existing.find(item => !item.is_test && item.submissionId === lead.submissionId && item.whatsapp === lead.whatsapp && (lead.whatsappReview!=="pending" || (item.whatsappReview==="pending" && item.rawWhatsapp===lead.rawWhatsapp && item.countryCode===lead.countryCode)) && item.whatsappUsername === lead.whatsappUsername && item.email.toLowerCase() === lead.email.toLowerCase() && item.replyChannel === lead.replyChannel && item.name === lead.name);
-    if (duplicate) return { value:{ lead: duplicate, duplicate: true, storage: "existing" } };
+    if (duplicate) {
+      const {profileRecord, ...safe} = duplicate;
+      return { value:{ lead: safe, duplicate: true, storage: "existing" } };
+    }
   }
   if (options.manualActor) {
     const marked = await markedIds();
@@ -490,6 +498,26 @@ const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
   return {items,value:{recovered:candidates.length,canonicalId:candidates[0].id,duplicateIds}};
   });
 };
+
+async function editProfile(id, input, user) {
+  // Contact changes need a consistent duplicate check, including concurrent creates.
+  const contactEdit=["whatsapp","whatsappUsername","email"].some(k=>Object.hasOwn(input?.changes || {},k));
+  return mutateLeads(async items=>{
+    const index=items.findIndex(item=>item.id===id);
+    if(index<0) return {value:null};
+    const current=items[index];
+    if(user.role!=="admin" && (!user.id || user.role!=="sales" || current.assignedTo!==user.id))
+      return {value:null};
+    const marked=await markedIds();
+    if(current.is_test || marked.has(id) || sourceTypeOf(current)==="whatsapp_click")
+      throw Object.assign(new Error("该记录只读。"),{statusCode:403});
+    const others=contactEdit ? items.filter(i=>!i.is_test && !marked.has(i.id) && sourceTypeOf(i)!=="whatsapp_click") : [];
+    const next=require("../lib/customer-profile").edit(current,input,user,others);
+    const saved=normalizeLead(next);
+    items[index]=saved;
+    return {items,value:saved};
+  },contactEdit ? {kind:"all"} : {kind:"ids",ids:[id]});
+}
 
 const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   const outcome = await mutateLeads(async existing => {
@@ -823,6 +851,7 @@ module.exports = {
   sourceTypeOf,
   toCsv,
   setManualTest,
+  editProfile,
   updateLead,
   writeWhatsappSettings
 };
