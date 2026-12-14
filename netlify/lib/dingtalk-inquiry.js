@@ -149,4 +149,17 @@ async function notifyAssignment(lead, token, ref, target, origin) {
   if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
   throw Error("通知送达情况待确认");
 }
-module.exports = { recipient, identifyWebMember, notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };
+async function notifyReminder(card,token){
+  const endpoint=new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
+  endpoint.searchParams.set("access_token",token);
+  const action_card={title:card.title,markdown:["### "+card.title,...card.lines].join("\n\n"),
+    single_title:card.link==="crm_tasks_due"?"查看待办客户":"查看客户",
+    single_url:"https://zhongguauto.com/admin/assigned.html?inquiry="+encodeURIComponent(card.link)};
+  const result=await post(endpoint,{agent_id:agentId,userid_list:card.target,to_all_user:false,
+    msg:{msgtype:"action_card",action_card}},AbortSignal.timeout(5000));
+  if(result.errcode===0 && result.task_id)return {taskId:result.task_id};
+  if(Number.isInteger(result.errcode)&&result.errcode!==0&&!result.task_id)return {rejected:true};
+  throw new Error("Unknown reminder receipt");
+}
+
+module.exports = { notifyReminder, recipient, identifyWebMember, notifyAssignment, identifyMember, deliveryResult, getAccessToken, identifyInboxOwner, notifyInquiry };

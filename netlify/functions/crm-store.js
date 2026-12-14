@@ -1,3 +1,4 @@
+const follow=require("../lib/followup");
 const postgres = require("../lib/crm-postgres");
 const crypto = require("crypto");
 const { normalizeAttribution } = require("../../scripts/lib/lead-attribution");
@@ -249,6 +250,8 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     message: firstValue(body.message, body.requirements, body.remark, body.comments),
     status: isClick ? "whatsapp_click" : normalizeStatus(body.status, "new"),
     assignmentVersion: clean(body.assignmentVersion),
+    ...(!isClick && !options.kind && Array.isArray(body.followup?.events) ? {followup:body.followup} : {}),
+    ...(!options.kind && Number.isFinite(Date.parse(body.lastFollowUpAt)) ? {lastFollowUpAt:body.lastFollowUpAt} : {}),
     assignedTo: isTest ? "" : normalizeAssignedTo(firstValue(body.assignedTo, body.assigned_to, body.owner, body.salesId, body.sales_id)),
     assignedName: isTest ? "unassigned" : assignedName(firstValue(body.assignedTo, body.assigned_to, body.owner, body.salesId, body.sales_id)),
     notes,
@@ -360,7 +363,7 @@ const importNetlifyFormsIfConfigured = async () => {
   if (!form?.id) return { enabled: true, imported: 0, warning: `Netlify form ${formName} not found` };
   const submissions = await netlifyApi(`/forms/${encodeURIComponent(form.id)}/submissions?per_page=${MAX_FORM_IMPORT}`);
   const imported = (Array.isArray(submissions) ? submissions : []).map((item) => normalizeLead({
-    ...(item.data || {}),
+    ...(item.data || {}),followup:undefined,lastFollowUpAt:undefined,
     id: item.id ? `NF-${item.id}` : "",
     createdAt: item.created_at,
     updatedAt: item.created_at,
@@ -429,9 +432,10 @@ const readLeads = async (options = {}) => {
 };
 
 const createLead = async (body, event = {}, options = {}) => {
-  const lead = normalizeLead({...body,profileRecord:undefined}, event, options);
+  let lead = normalizeLead({...body,profileRecord:undefined,followup:undefined,lastFollowUpAt:undefined}, event, options);
   delete lead.profileRecord;
   lead.assignmentVersion = options.kind==="manual" && lead.assignedTo ? crypto.randomUUID() : "";
+  if(lead.assignmentVersion && follow.eligible(lead))lead=follow.reset(lead,Date.now());
   return mutateLeads(async existing => {
   if (lead.is_test && lead.test_id) {
     const duplicate = existing.find((item) => item.is_test && item.test_id === lead.test_id);
@@ -521,10 +525,22 @@ async function editProfile(id, input, user, review=false) {
     const others=contactEdit ? items.filter(i=>!i.is_test && !marked.has(i.id) && sourceTypeOf(i)!=="whatsapp_click") : [];
     const profile=require("../lib/customer-profile");
     const next=(review ? profile.reviewWhatsapp : profile.edit)(current,input,user,others);
-    const saved=normalizeLead(next);
+    const saved=normalizeLead(follow.contactChange(current,next,Date.now()));
     items[index]=saved;
     return {items,value:saved};
   },contactEdit ? {kind:"all"} : {kind:"ids",ids:[id]});
+}
+
+async function recordFollowup(id,input,user){
+  return mutateLeads(async items=>{
+    const index=items.findIndex(l=>l.id===id);
+    const lead=items[index];
+    if(!lead || (user.role!=="admin" && (!user.id || user.id!==lead.assignedTo)))return {value:null};
+    if((await markedIds()).has(id))throw Object.assign(new Error("测试记录只读。"),{statusCode:403});
+    const saved=normalizeLead(follow.complete(lead,input,user));
+    items[index]=saved;
+    return {items,value:{before:lead,after:saved}};
+  },{kind:"ids",ids:[id]});
 }
 
 const updateLead = async (id, patch = {}, user = {}, onSaved) => {
@@ -534,7 +550,9 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   const current = existing[index];
   if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return {value:null};
   if (current.is_test || (await markedIds()).has(id)) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
-  const next = { ...current, updatedAt: nowIso() };
+  if(Object.hasOwn(patch,"status") && user.role && follow.eligible(current))
+    throw Object.assign(new Error("请在客户详情中填写跟进结果和文字说明。"),{statusCode:400});
+  let next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {
     if (Object.prototype.hasOwnProperty.call(patch, field)) next[field] = clean(patch[field]);
   });
@@ -552,7 +570,13 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   if (Object.prototype.hasOwnProperty.call(patch, "assignedTo")) {
     if (patch.onlyIfUnassigned && current.assignedTo) throw Object.assign(new Error("这条询盘已分配，请刷新后查看当前负责人。"), { statusCode: 409 });
     next.assignedTo = normalizeAssignedTo(patch.assignedTo);
-    if (current.assignedTo !== next.assignedTo) next.assignmentVersion = crypto.randomUUID();
+    if (current.assignedTo !== next.assignedTo) {
+      next.assignmentVersion = crypto.randomUUID();
+      if(follow.eligible(next)){
+        if(next.assignedTo && current.status==="lost")next.status="assigned";
+        next=follow.reset(next,Date.now());
+      }
+    }
     next.assignedName = assignedName(next.assignedTo);
     if (next.assignedTo && next.status === "new") next.status = "assigned";
   }
@@ -562,10 +586,11 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
     next.notes = Array.isArray(next.notes) ? [...next.notes] : [];
     next.notes.push({ id: leadId("NOTE"), createdAt: nowIso(), authorName: user.name || user.username || "admin", text: noteText });
     next.note = noteText;
-    next.lastFollowUpAt = nowIso();
+    // A free-form memo never completes a follow-up task.
   }
   next.car_type = next.vehicle;
   next.interestedModel = next.interestedModel || next.vehicle;
+  if(current.assignedTo===next.assignedTo)next=follow.contactChange(current,next,Date.now());
   existing[index] = normalizeLead(next);
   return {items:existing,value:{before:current,after:existing[index]}};
   }, {kind:"ids", ids:[id]});
@@ -636,7 +661,7 @@ const filterLeads = (items = [], params = new URLSearchParams()) => {
   const entry = clean(params.get("entry"));
   const testFilter = firstValue(params.get("is_test"), params.get("isTest")).toLowerCase();
   const testId = firstValue(params.get("test_id"), params.get("testId"));
-  return items.filter((item) => {
+  const filtered=items.filter((item) => {
     if (testFilter === "true" && !item.is_test) return false;
     if (testFilter !== "true" && item.is_test) return false;
     if (testId && item.test_id !== testId) return false;
@@ -654,6 +679,7 @@ const filterLeads = (items = [], params = new URLSearchParams()) => {
     if (!textMatch(item, q)) return false;
     return true;
   });
+  return follow.select(filtered,params.get("due"));
 };
 
 const isWebsiteForm = (item) => sourceTypeOf(item) === "website_form";
@@ -862,6 +888,6 @@ module.exports = {
   toCsv,
   setManualTest,
   editProfile,
-  updateLead,
+  updateLead, recordFollowup,
   writeWhatsappSettings
 };

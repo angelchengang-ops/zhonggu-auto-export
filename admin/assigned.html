@@ -24,7 +24,7 @@ a[hidden]{display:none}a{display:inline-block;border:1px solid #9aabba;border-ra
 <script>
 const params = new URLSearchParams(location.search);
 if (params.has("inquiry") || /^crm-/.test(params.get("state") || "")) {
-  import("/admin/dingtalk-crm-login.js?v=1").then(module => module.openCrm(params)).catch(() => {
+  import("/admin/dingtalk-crm-login.js?v=2").then(module => module.openCrm(params)).catch(() => {
     document.getElementById("message").textContent = "免登页面加载失败，请重新打开原卡片。";
   });
 } else {

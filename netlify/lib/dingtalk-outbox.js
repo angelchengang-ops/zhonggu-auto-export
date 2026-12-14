@@ -11,7 +11,7 @@ async function openStore(event) {
   return require("./employees").directory(event || {}, "zhonggu-dingtalk-outbox");
 }
 
-function createOutbox(store, transport = ding, now = Date.now) {
+function createOutbox(store, transport = ding, now = Date.now, resolveReminder) {
   const get = name => store.getWithMetadata(name, { type: "json" });
   const save = (name, current, value) => {
     if (!current.etag) throw new Error("Missing notification record version");
@@ -54,7 +54,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
       } else {
         let result = "pending";
         try {
-          result = await transport.deliveryResult(await transport.getAccessToken(), job.taskId, job.assignment?.recipient);
+          result = await transport.deliveryResult(await transport.getAccessToken(), job.taskId, job.assignment?.recipient || job.reminderTarget);
         } catch { /* Leave the accepted attempt intact until it can be checked. */ }
         if (result === "delivered") next = finish(job, "delivered", result);
         else if (result === "failed") next = failedAttempt(job, result);
@@ -78,11 +78,13 @@ function createOutbox(store, transport = ding, now = Date.now) {
       if (token) {
         try {
           const binding=sending.assignment;
+          const reminder=sending.reminder && await resolveReminder(key);
           const current = !binding || await require("./crm-assignment").isCurrent(sending.lead.id,binding);
-          const outcome = !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin) : await transport.notifyInquiry(sending.lead, token, key);
+          const outcome = sending.reminder ? (reminder ? await transport.notifyReminder(reminder,token) : {obsolete:true}) :
+            !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin) : await transport.notifyInquiry(sending.lead, token, key);
           next = outcome.obsolete ? finish(sending,"failed","assignment changed") : outcome.rejected
             ? failedAttempt(sending, "rejected")
-            : { ...sending, state: "accepted", taskId: outcome.taskId, acceptedAt: now(), due: now() + minute };
+            : { ...sending, ...(reminder && {reminderTarget:reminder.target}), state: "accepted", taskId: outcome.taskId, acceptedAt: now(), due: now() + minute };
         } catch {
           next = finish(sending, "uncertain", "no send receipt");
         }
@@ -126,6 +128,15 @@ function createOutbox(store, transport = ding, now = Date.now) {
     return key;
   }
 
+  async function enqueueReminder(key) {
+    if(!resolveReminder || !/^[a-f0-9]{64}$/.test(key))throw new Error("Invalid task queue");
+    if(await get("jobs/"+key))return false;
+    await store.setJSON("pending/"+key,{createdAt:now()},{onlyIfNew:true});
+    const write=await store.setJSON("jobs/"+key,{lead:{id:key},reminder:true,
+      state:"queued",attempts:0,due:now()},{onlyIfNew:true});
+    return write.modified;
+  }
+
   async function sweep() {
     const deadline = now() + 17_000;
     let checked = 0;
@@ -147,7 +158,7 @@ function createOutbox(store, transport = ding, now = Date.now) {
     return { checked, errors };
   }
 
-  return { enqueue, sweep, process };
+  return { enqueue, enqueueReminder, sweep, process };
 }
 
 async function queueInquiry(lead, event) {
