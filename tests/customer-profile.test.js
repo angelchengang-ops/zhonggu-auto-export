@@ -12,6 +12,29 @@ const sample=()=>crm.normalizeLead({id:"QA-PROFILE",name:"Before",assignedTo:sal
   whatsappReview:"pending",rawWhatsapp:"+225 00000000",assignmentVersion:"one",
   note:"unchanged",message:"initial inquiry",status:"waiting"});
 
+test("four CRM customer types, optional company, public input isolation and preservation",()=>{
+  const forged={customerType:"汽车经销商",companyName:"Injected",source:"manual"};
+  for(const kind of ["website","whatsapp_click"]){
+    const publicLead=crm.normalizeLead(forged,{}, {kind});
+    assert.equal(profile.detail(publicLead,sales).customerType,"待确认");
+    assert.equal(publicLead.companyName,undefined);
+  }
+  for(const customerType of ["待确认","个人客户","汽车经销商","其他"]){
+    const fields=profile.customerInfo({customerType,companyName:"  测试汽车 & Co  "});
+    const lead=crm.normalizeLead({...sample(),...fields},{},{kind:"manual",manualActor:sales});
+    const reread=crm.normalizeLead(lead);
+    assert.equal(reread.customerType,customerType);
+    assert.equal(reread.companyName,"测试汽车 & Co");
+  }
+  const original=sample();
+  for(const changes of [{customerType:"贸易公司"},{customerType:"企业终端客户"},{customerType:""},
+    {customerType:null},{companyName:42},{companyName:"a\nb"},{companyName:"x".repeat(181)}]){
+    assert.throws(()=>profile.customerInfo(changes));
+    assert.throws(()=>profile.edit(original,{version:profile.version(original),changes},sales,[]));
+  }
+  assert.deepEqual(profile.customerInfo({}),{customerType:"待确认",companyName:""});
+});
+
 test("profile validates edits, does not infer a pending number or change ownership",()=>{
   const current=sample();
   const edit=(changes,opts={})=>profile.edit(current,{changes,version:profile.version(current),...opts},sales,[]);
@@ -86,7 +109,9 @@ test("profile API retries on conflicts, protects history and returns current con
     assert.equal(req.records.length,1);
     if(conflict){conflict=false;rows[0].assignedTo="elsewhere";return {modified:false};}
     const result=req.records[0];
-    rows[rows.findIndex(row=>row.id===result.id)]=structuredClone(result);
+    const index=rows.findIndex(row=>row.id===result.id);
+    if(index===-1)rows.push(structuredClone(result));
+    else rows[index]=structuredClone(result);
     return {modified:true};
   };
   const mutate=pg.mutateRows;
@@ -106,6 +131,37 @@ test("profile API retries on conflicts, protects history and returns current con
       headers:{"content-type":"application/json"},body:JSON.stringify(data)});
     return {status:res.statusCode,...JSON.parse(res.body)};
   }
+  t.mock.method(require("../netlify/lib/dingtalk-outbox"),"queueInquiry",async()=>{});
+  const manual={name:"Demo",customerType:"汽车经销商",companyName:"  Company X  ",email:"dealer@example.invalid"};
+  assert.equal((await call("","",{...manual,customerType:"贸易公司"})).status,400);
+  const created=await call("","",manual);
+  assert.equal(created.status,200);
+  const stored=(await call(created.inquiry.id)).inquiry;
+  assert.equal(stored.companyName,"Company X");
+  assert.equal(stored.customerType,manual.customerType);
+  assert.equal(stored.assignedTo,sales.id);
+  const revised=await call(stored.id,"/profile",{version:stored.profileVersion,changes:{companyName:"Company Y"}});
+  assert.equal(revised.inquiry.assignedAt,stored.assignedAt);
+  assert.equal(revised.inquiry.task.due,stored.task.due);
+  assert.equal(revised.inquiry.customerType,stored.customerType);
+  const legacy=(await call("QA-web")).inquiry;
+  assert.equal(legacy.customerType,"待确认");
+  assert.equal(rows[2].customerType,undefined);
+  const modify=(version,changes)=>call("QA-web","/profile",{version,changes});
+  const classified=await modify(legacy.profileVersion,{customerType:"汽车经销商",companyName:"  Test & Motors  "});
+  assert.equal(classified.status,200);
+  assert.equal(classified.inquiry.companyName,"Test & Motors");
+  assert.equal(classified.inquiry.profileRecord,undefined);
+  assert.equal((await modify(legacy.profileVersion,{companyName:"Stale"})).status,409);
+  assert.equal((await call("QA-web")).inquiry.customerType,"汽车经销商");
+  assert.deepEqual(rows[2].profileRecord.history[0].changes.customerType,["待确认","汽车经销商"]);
+  assert.equal(rows[2].profileRecord.history[0].actorId,sales.id);
+  assert.equal(JSON.stringify(events).includes("Test & Motors"),false);
+  const cleared=await modify(classified.inquiry.profileVersion,{companyName:"",customerType:"待确认"});
+  assert.equal(cleared.inquiry.companyName,"");
+  assert.equal(cleared.inquiry.customerType,"待确认");
+  assert.equal((await call("QA-web")).inquiry.companyName,"");
+  assert.equal((await call("QA-other","/profile",{changes:{customerType:"其他"}})).status,404);
   const id=rows[0].id;
   const get=async()=> (await call(id)).inquiry;
   const initial=(await get()).profileVersion;

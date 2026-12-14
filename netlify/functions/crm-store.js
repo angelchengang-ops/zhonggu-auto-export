@@ -239,6 +239,10 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     email: firstValue(body.email, body.mail, body.emailAddress, body.customerEmail),
     replyChannel: firstValue(body.replyChannel, body.reply_channel) || (whatsapp.whatsapp || whatsapp.whatsappUsername ? "whatsapp" : firstValue(body.email, body.mail, body.emailAddress, body.customerEmail) ? "email" : ""),
     language: firstValue(body.language, body.lang),
+    // Accept classification only from staff creation or a saved CRM record.
+    ...((!options.kind || (options.kind==="manual" && options.manualActor)) && !isClick
+      ? {...(body.customerType ? {customerType:body.customerType} : {}),
+         ...(typeof body.companyName==="string" ? {companyName:body.companyName} : {})} : {}),
     vehicle,
     car_type: vehicle,
     interestedModel: firstValue(body.interestedModel, body.interested_model) || vehicle,
@@ -363,7 +367,7 @@ const importNetlifyFormsIfConfigured = async () => {
   if (!form?.id) return { enabled: true, imported: 0, warning: `Netlify form ${formName} not found` };
   const submissions = await netlifyApi(`/forms/${encodeURIComponent(form.id)}/submissions?per_page=${MAX_FORM_IMPORT}`);
   const imported = (Array.isArray(submissions) ? submissions : []).map((item) => normalizeLead({
-    ...(item.data || {}),followup:undefined,lastFollowUpAt:undefined,
+    ...(item.data || {}),followup:undefined,lastFollowUpAt:undefined,customerType:undefined,companyName:undefined,
     id: item.id ? `NF-${item.id}` : "",
     createdAt: item.created_at,
     updatedAt: item.created_at,
