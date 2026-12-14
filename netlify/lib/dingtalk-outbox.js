@@ -76,17 +76,20 @@ function createOutbox(store, transport = ding, now = Date.now, resolveReminder) 
         next = failedAttempt(sending, "authentication");
       }
       if (token) {
+        let sendingRequest=false;
         try {
           const binding=sending.assignment;
           const reminder=sending.reminder && await resolveReminder(key);
           const current = !binding || await require("./crm-assignment").isCurrent(sending.lead.id,binding);
+          sendingRequest=true;
           const outcome = sending.reminder ? (reminder ? await transport.notifyReminder(reminder,token) : {obsolete:true}) :
             !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin) : await transport.notifyInquiry(sending.lead, token, key);
           next = outcome.obsolete ? finish(sending,"failed","assignment changed") : outcome.rejected
             ? failedAttempt(sending, "rejected")
             : { ...sending, ...(reminder && {reminderTarget:reminder.target}), state: "accepted", taskId: outcome.taskId, acceptedAt: now(), due: now() + minute };
         } catch {
-          next = finish(sending, "uncertain", "no send receipt");
+          next = sending.reminder && !sendingRequest ? failedAttempt(sending,"recheck") :
+            finish(sending, "uncertain", "no send receipt");
         }
       }
     }

@@ -196,3 +196,92 @@ test("real storage functions preserve history, reset only changed assignments an
   assert.equal(await crm.recordFollowup(id,payload,sales),null);
   assert.equal(moved.followup.events.length,3);
 });
+
+test("daily work remains credited to the performer after the lead moves",()=>{
+  const submitted=save(initial(at(12)), "quoted",at(12,"11:00"));
+  const moved=f.reset({...submitted,assignedTo:other.id,assignmentVersion:"v2"},at(12,"12:00"));
+  const day=reminders.groupDay([moved],at(12,"17:30"));
+  assert.equal(day.get(sales.id).completed.size,1);
+  assert.equal(day.get(sales.id).rows.length,0);
+  assert.equal(day.get(other.id).completed.size,0);
+  assert.equal(day.get(other.id).rows.length,1);
+  assert.equal(day.get(other.id).assigned.size,1);
+  assert.equal(require("../netlify/functions/admin-audit").awaitingFollowUp(moved),true);
+  const report=cardList([moved],at(12,"17:30")).find(c=>c.title.includes("日报"));
+  assert.match(report.lines.join(" "),/首联超时 1/);
+});
+
+test("late checklist repeats next morning, no duplicate escalation or PM nag after completion",async()=>{
+  let l=save(initial(),"quoted",at(12));
+  const store=memoryQueue(),sent=[];
+  const send={getAccessToken:async()=>"fixture",notifyReminder:async card=>{sent.push(card);return {taskId:sent.length};},
+    deliveryResult:async()=>"delivered"};
+  const run=t=>reminders.dispatch({},start,()=>t,async()=>({items:[l],users}),send,store);
+  await run(at(17));await run(at(17,"09:05"));await run(at(17,"16:00"));
+  await run(at(18));await run(at(18,"09:05"));
+  assert.equal(sent.filter(c=>c.title.includes("逾期 3")).length,2);
+  assert.equal(sent.filter(c=>c.title.includes("今日跟进清单")).length,2);
+  assert.equal(sent.filter(c=>c.title.includes("未完成")).length,1);
+  l=save(l,"replied",at(18,"13:00"));
+  await run(at(18,"16:00"));
+  assert.equal(sent.filter(c=>c.title.includes("未完成")).length,1);
+  await run(at(18,"17:30"));
+  assert.equal(sent.filter(c=>c.title.includes("日报")).length,1);
+});
+
+test("mock transport targets only the bound employee and links to authenticated task view",async t=>{
+  let payload;
+  t.mock.method(global,"fetch",async(_,options)=>{
+    payload=JSON.parse(options.body);return {ok:true,json:async()=>({errcode:0,task_id:42})};
+  });
+  const l=save(initial(),"replied",at(12));
+  const card=cardList([l],at(13))[0];
+  const {notifyReminder}=require("../netlify/lib/dingtalk-inquiry");
+  assert.equal((await notifyReminder(card,"fixture")).taskId,42);
+  assert.equal(payload.userid_list,sales.dingUserId);
+  assert.equal(payload.to_all_user,false);
+  assert.match(payload.msg.action_card.single_url,/assigned\.html\?inquiry=crm_tasks_due$/);
+  for(const k of [base.email,base.name,"Customer update"])assert.ok(!JSON.stringify(payload).includes(k));
+});
+
+test("a failed recheck retries, an ambiguous network result never triggers a second send",async()=>{
+  const store=memoryQueue(),data={items:[initial(at(12,"08:00"))],users};
+  let reads=0,sends=0;
+  const read=async()=>{if(++reads===2)throw Error("read failed");return data;};
+  const send={getAccessToken:async()=>"fixture",notifyReminder:async()=>{sends++;throw Error("receipt unavailable");}};
+  const run=t=>reminders.dispatch({},start,()=>t,read,send,store);
+  await run(at(12,"08:30"));assert.equal(sends,0);
+  await run(at(12,"08:35"));assert.equal(sends,1);
+  await run(at(12,"08:55"));assert.equal(sends,1);
+  assert.equal([...store.data.values()][0].data.state,"uncertain");
+});
+
+test("task pagination and statistics use the same scoped records and keep notes private",async t=>{
+  const crm=require("../netlify/functions/crm-store");
+  const pg=require("../netlify/lib/crm-postgres");
+  const l=initial(Date.now()-2*f.DAY);
+  const items=[l,{...l,id:"QA-older",followup:initial(Date.now()-4*f.DAY).followup},
+    {...l,id:"QA-hidden",assignedTo:other.id},{...l,id:"QA-test",is_test:true},{...l,id:"QA-click",sourceType:"whatsapp_click"}];
+  t.mock.method(pg,"mode",async()=>"postgres");
+  t.mock.method(crm,"readLeads",async()=>({items}));
+  const {pageOfInquiries}=require("../netlify/lib/inquiry-search");
+  const query=new URLSearchParams({due:"overdue",leadType:"all"});
+  const first=await pageOfInquiries(sales,query,1,1);
+  assert.equal(first.total,2);assert.equal(first.items[0].id,"QA-older");
+  assert.equal((await pageOfInquiries(sales,query,2,1)).items[0].id,l.id);
+  assert.ok(!JSON.stringify(first).includes(l.email));
+  const session=require("../netlify/functions/admin-session");
+  let actor=sales;
+  t.mock.method(session,"requireEmployee",async()=>actor);
+  const path=require.resolve("../netlify/functions/admin-stats");
+  const previous=require.cache[path];delete require.cache[path];
+  t.after(()=>{delete require.cache[path];if(previous)require.cache[path]=previous;});
+  const read=async()=>JSON.parse((await require(path).handler({httpMethod:"GET"})).body);
+  const stats=await read();assert.equal(stats.taskCounts.overdue,first.total);
+  assert.deepEqual(stats.tasksByOwner,{});
+  actor=admin;
+  const all=await read();
+  assert.equal(all.taskCounts.overdue,3);assert.equal(all.tasksByOwner[other.id].overdue,1);
+  query.set("assignedTo",other.id);
+  assert.equal((await pageOfInquiries(admin,query,1,10)).total,1);
+});

@@ -550,7 +550,7 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
   const current = existing[index];
   if (["sales","supervisor"].includes(user.role) && current.assignedTo !== user.id) return {value:null};
   if (current.is_test || (await markedIds()).has(id)) throw Object.assign(new Error("Synthetic records are read-only; contact, assignment and changes are disabled"), { statusCode: 403 });
-  if(Object.hasOwn(patch,"status") && user.role && follow.eligible(current))
+  if(Object.hasOwn(patch,"status") && follow.eligible(current))
     throw Object.assign(new Error("请在客户详情中填写跟进结果和文字说明。"),{statusCode:400});
   let next = { ...current, updatedAt: nowIso() };
   ["status", "market", "destinationPort", "budget", "vehicle", "interestedModel", "quantity", "fobOrCif", "quoteType", "message", "email", "whatsapp", "name", "country"].forEach((field) => {

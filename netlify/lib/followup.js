@@ -43,7 +43,7 @@ function version(l){
 }
 function reset(l,now,kind="assign"){
   const at=iso(now);
-  const f={assignedAt:at,startedAt:reachable(l)?at:null,events:[...(l.followup?.events||[]),
+  const f={assignedAt:kind==="resolved"?l.followup?.assignedAt||null:at,startedAt:reachable(l)?at:null,events:[...(l.followup?.events||[]),
     {kind,at,owner:l.assignedTo,version:l.assignmentVersion}]};
   return {...l,followup:f};
 }
@@ -133,7 +133,7 @@ function complete(l,input,user,now=Date.now()){
     authorId:user.id,text,result:code,label:result[0],reason,nextAt};
   const event={kind:code,at,owner:l.assignedTo,actor:user.id,noteId:note.id,version:l.assignmentVersion};
   const events=[...(l.followup?.events||[]),event];
-  const followup=code==="restore"?{assignedAt:at,startedAt:reachable(l)?at:null,events}:
+  const followup=code==="restore"?{assignedAt:l.followup?.assignedAt||null,startedAt:reachable(l)?at:null,events}:
     {assignedAt:l.followup?.assignedAt||null,nextAt,invalid:code==="invalid",streak,events};
   return {...l,status:result[1],updatedAt:at,notes:[...l.notes,note],note:text,followup,
     lastFollowUpAt:code==="restore"?l.lastFollowUpAt:at};

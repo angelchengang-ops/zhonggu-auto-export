@@ -339,6 +339,7 @@
       const name=t.first&&t.bucket==="overdue"?"首次联系已逾期":taskNames[t.bucket]||"下次跟进";
       if(t.bucket==="history")return name+(t.due?" · "+bj(t.due)+" 前":" · 启用后7天内");
       if(t.first)return name+" · "+bj(t.due)+" 首次提醒";
+      if(t.days>0)return name+" "+t.days+" 天 · "+bj(t.due).slice(0,10);
       return name+(t.due?" · "+bj(t.due).slice(0,10):"");
     }
     function paintTasks(){
@@ -377,7 +378,7 @@
       if(state.due){taskLink(state.due);loadInquiries().catch(err=>toast(err.message,true));}
     });
     function showFollowup(item,choice){
-      if(!item.followupVersion)return toast("请刷新后重新打开客户详情。",true);
+      if(!item.followupVersion||!item.followupResults||!item.lostReasons)return toast("请刷新后重新打开客户详情。",true);
       followTarget=item;
       $("followForm").reset();$("followError").textContent="";
       $("followCustomer").textContent=item.name||"当前客户";
@@ -726,7 +727,7 @@
       const ended=["lost","won","closed"].includes(item.status);
       const followButton=ended?(canAssign?'<button class="btn btn-primary" data-detail-action="restore">恢复跟进</button>':""):
         '<button class="btn btn-primary" data-detail-action="follow">记录跟进</button>';
-      const noteHtml=notes(item).length?notes(item).map(n=>'<div class="note"><strong>'+esc(fmt(n.createdAt))+" "+esc(n.authorName||"")+'</strong><br>'+(n.label?'<b>'+esc(n.label+(n.reason?" · "+n.reason:""))+'</b><br>':"")+esc(n.text||"")+(n.nextAt?'<br>下次跟进 '+esc(bj(n.nextAt).slice(0,10)):"")+'</div>').join(""):'<p>\u6682\u65e0\u8ddf\u8fdb\u8bb0\u5f55\u3002</p>';
+      const noteHtml=notes(item).length?notes(item).slice().reverse().map(n=>'<div class="note"><strong>'+esc(fmt(n.createdAt))+" "+esc(n.authorName||"")+'</strong><br>'+(n.label?'<b>'+esc(n.label+(n.reason?" · "+n.reason:""))+'</b><br>':"")+esc(n.text||"")+(n.nextAt?'<br>下次跟进 '+esc(bj(n.nextAt).slice(0,10)):"")+'</div>').join(""):'<p>\u6682\u65e0\u8ddf\u8fdb\u8bb0\u5f55\u3002</p>';
       const pending=item.whatsappReview==="pending", verified=item.whatsappReview==="manual_verified";
       const reviewButton=mayEditProfile(item) && item.rawWhatsapp && (pending || verified)
         ? '<button class="btn '+(pending?'btn-primary':'')+'" data-detail-action="review-wa">'+(verified?"撤销人工核实":"确认 WhatsApp 可用")+'</button>' : "";
@@ -753,7 +754,7 @@
         const choose = canAssign ? '<button class="btn" data-detail-action="assign">'+(item.assignedTo ? "改派销售" : quick ? "选择其他销售" : "分配给销售")+'</button>' : "";
         primary = '<p>'+esc([item.country, vehicle].filter(Boolean).join(" · "))+'</p><p>当前负责人：'+esc(item.assignedTo ? salesForItem(item)?.name || item.assignedTo : "未分配")+'</p><div class="inquiry-primary">'+quick+contact+choose+'</div>';
       }
-      $("detailPanel").innerHTML='<h2>'+esc(customerName)+'</h2>'+primary+'<p><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></p><div class="detail-grid">'+fields+detailItem("跟进任务",taskText(item.task)||(ended?"已结束":"待分配"),true)+detailItem("\u5f53\u524d\u8d1f\u8d23\u4eba",salesNameForItem(item))+detailItem("\u6700\u540e\u8ddf\u8fdb\u65f6\u95f4",fmt(item.lastFollowUpAt))+detailItem("\u5907\u6ce8",latestNote(item)?.text||item.note,true)+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+editButton+reviewButton+(inquiryId ? '' : waBtn+assignment)+followButton+'<button class="btn" data-detail-action="note">\u7f16\u8f91\u5907\u6ce8</button>'+adminDetailActions+classifyButton+'</div><h3>\u8ddf\u8fdb\u8bb0\u5f55</h3><div class="notes">'+noteHtml+'</div>'+profileHistory(item);
+      $("detailPanel").innerHTML='<h2>'+esc(customerName)+'</h2>'+primary+'<p><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></p><div class="detail-grid">'+fields+detailItem("跟进任务",taskText(item.task)||(ended?"已结束":"待分配"),true)+(item.assignedAt?detailItem("本次接手时间（北京）",bj(item.assignedAt),true):"")+detailItem("\u5f53\u524d\u8d1f\u8d23\u4eba",salesNameForItem(item))+detailItem("\u6700\u540e\u8ddf\u8fdb\u65f6\u95f4",fmt(item.lastFollowUpAt))+detailItem("\u5907\u6ce8",latestNote(item)?.text||item.note,true)+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+editButton+reviewButton+(inquiryId ? '' : waBtn+assignment)+followButton+'<button class="btn" data-detail-action="note">\u7f16\u8f91\u5907\u6ce8</button>'+adminDetailActions+classifyButton+'</div><h3>\u8ddf\u8fdb\u8bb0\u5f55</h3><div class="notes">'+noteHtml+'</div>'+profileHistory(item);
     }
         function openAssignDialog(id){ const item=state.inquiries.find(i=>i.id===id)||selected(); if(!item)return; state.assigningId=item.id; $("assignTitle").textContent=item.assignedTo?"改派客户":"分配客户"; $("assignCurrent").textContent=`当前负责人：${salesName(item.assignedTo)}`; $("assignSelect").value=item.assignedTo||""; $("confirmAssign").textContent=item.assignedTo?"确认改派":"确认分配"; $("assignDialog").showModal(); }
     async function openRelatedLead(leadId){
@@ -796,7 +797,7 @@
       try{
         const data=await apiJson("/api/admin/inquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
         $("manualDialog").close(); form.reset(); resetManualWarning();
-        if(state.user.role==="sales"){ $("filters").reset(); state.due=""; state.tab="all"; }
+        if(state.user.role==="sales"){ $("filters").reset(); state.due=""; state.tab="all"; taskLink(""); }
         try{await Promise.all([loadStats(),loadInquiries()]); if(state.user.role==="sales") await openInquiry(data.inquiry.id); toast("手动线索已新增。");}
         catch{toast("客户已保存，请刷新列表查看。",true);}
       }catch(err){if(err.code==="PHONE_REVIEW_REQUIRED"){manualReviewSnapshot=snapshot;button.textContent="仍然保存";feedback.style.color="#b45309";fail(err.message);}else{resetManualWarning();fail("新增失败："+err.message);} if(["admin","sales"].includes(state.user.role) && err.existingId){$("manualDialog").close();form.reset();$("filters").reset();state.due="";state.tab="all";document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab==="all"));try{await loadInquiries();await openInquiry(err.existingId);toast("客户已存在，已打开原记录。");}catch{toast("请刷新列表查看已有客户。",true);}}}
@@ -851,7 +852,7 @@
           }
           return;
         }
-        applyInitialQueryFilters();updateTabHint();await loadSalesUsers();await Promise.all([loadStats(),loadInquiries()]);
+        await loadSalesUsers();applyInitialQueryFilters();updateTabHint();await Promise.all([loadStats(),loadInquiries()]);
       } catch(err) {
         if (inquiryId !== null) $("detailPanel").textContent=err.message==="Inquiry not found" ? "询盘不存在或你无权查看。" : err.message;
         else toast(err.message,true);
