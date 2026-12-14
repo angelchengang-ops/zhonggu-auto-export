@@ -96,6 +96,7 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   await page.close();
   await checkReview(browser,actor,width);
   await checkTasks(browser,actor,width);
+  if(role==="admin")await checkAssignment(browser,actor,width);
  }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
@@ -271,4 +272,79 @@ async function checkTasks(browser,actor,width){
    assert.deepEqual(errors,[]);
    console.log("PASS follow-up "+actor.role+" "+width+"px: filters, required inputs, save retry, updated task counts");
  }finally{await page.close();}
+}
+
+
+async function checkAssignment(browser,actor,width){
+ const page=await browser.newPage({viewport:{width,height:844}});
+ page.setDefaultTimeout(6000);
+ const errors=[];
+ page.on("pageerror",err=>errors.push(err.message));
+ page.on("dialog",dialog=>dialog.accept());
+ const staff=["a","b"].map(id=>({id,role:"sales",name:"Owner "+id,active:true}));
+ const lead={id:"QA-1",name:"Client A",assignedTo:"a",assignmentVersion:"v1",source:"manual",
+   sourceType:"manual",email:"qa@example.invalid",status:"assigned",notes:[],createdAt:new Date().toISOString()};
+ const second={...lead,id:"QA-2",name:"Client B",assignedTo:"",assignmentVersion:""};
+ const overview={taskCounts:{},tasksByOwner:{},items:[lead,second],stats:{}};
+ const deferred=()=>{let release;const ready=new Promise(resolve=>{release=resolve});return {ready,release}};
+ const peek=deferred(),save=deferred(),send=deferred(),start=deferred(),sent=deferred();
+ let posts=0,sends=0,stats=0;
+ await page.route("**/*",async route=>{
+   const req=route.request(),url=new URL(req.url()),path=url.pathname;
+   const respond=json=>route.fulfill({status:200,json});
+   if(url.origin!=="http://crm-fixture.invalid")return route.abort();
+   if(path==="/admin/inquiries.html")return route.fulfill({contentType:"text/html; charset=utf-8",body:html});
+   if(path==="/api/admin/me")return respond({user:actor});
+   if(path==="/api/admin/sales-users")return respond({users:staff});
+   if(path==="/api/admin/whatsapp-clicks")return respond({clicks:[]});
+   if(path==="/api/admin/inquiry-stats"){stats++;return respond(overview);}
+   if(path==="/api/admin/inquiries")return respond({items:[lead,second],page:1,overview});
+   if(path.endsWith("/QA-1"))return respond({inquiry:lead});
+   if(path.endsWith("/QA-2"))return respond({inquiry:second});
+   if(path.endsWith("/QA-1/assign")){
+     posts++;
+     const input=req.postDataJSON();
+     if(!input.backgroundNotification || input.assignedTo!=="b")return route.abort();
+     await save.ready;
+     lead.assignedTo="b";lead.assignmentVersion="v2";
+     return respond({inquiry:lead,summary:lead,notification:{ref:"b".repeat(64),state:"queued"}});
+   }
+   if(path==="/api/admin/assignment"){
+     if(url.searchParams.has("peek")){
+       start.release();await peek.ready;
+       return respond({state:"delivered",ref:"a".repeat(64)});
+     }
+     if(url.searchParams.get("ref")!=="b".repeat(64))return route.abort();
+     sends++;sent.release();await send.ready;
+     return respond({state:"accepted",ref:"b".repeat(64)});
+   }
+   return route.abort();
+ });
+ const bounded=async gate=>Promise.race([gate.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error("background request not started")),5000))]);
+ try{
+   await page.goto("http://crm-fixture.invalid/admin/inquiries.html?due=tasks");
+   await page.locator('#rows [data-id="QA-1"] td').nth(1).click();
+   await bounded(start);
+   await page.locator('[data-detail-action="assign"]').click();
+   await page.locator("#assignSelect").selectOption("b");
+   await page.locator("#confirmAssign").click();
+   assert.ok(await page.locator("#confirmAssign").isDisabled());
+   await page.locator("#confirmAssign").evaluate(el=>el.click());
+   save.release();
+   await page.locator("#assignDialog").waitFor({state:"hidden"});
+   await bounded(sent);
+   const delivery=page.locator("#assignmentDelivery");
+   assert.match(await delivery.innerText(),/已排队/);
+   assert.match(await page.locator("#detailPanel").innerText(),/Owner b/);
+   assert.ok(await delivery.evaluate(el=>el.closest("aside") && el.scrollWidth<=el.clientWidth+1));
+   peek.release();
+   send.release();
+   await delivery.filter({hasText:/已受理/}).waitFor();
+   await page.locator('#rows [data-id="QA-2"] td').nth(1).click();
+   await page.locator("#detailPanel h2").filter({hasText:"Client B"}).waitFor();
+   assert.equal(await delivery.count(),0);
+   assert.deepEqual([posts,sends,stats],[1,1,0]);
+   assert.deepEqual(errors,[]);
+   console.log("PASS non-blocking reassignment, single dispatch, stale receipt isolation, shared task snapshot "+width+"px");
+ }finally{peek.release();save.release();send.release();await page.close();}
 }

@@ -40,7 +40,10 @@ async function pageOfInquiries(user, params, page, size) {
   const filtered = crm.filterLeads(visible, params);
   const matches = customersOnly ? filtered.filter(item => crm.sourceTypeOf(item) !== "whatsapp_click") : filtered;
   const current = Math.min(page, Math.max(1, Math.ceil(matches.length / size)));
-  return {items:matches.slice((current-1)*size, current*size).map(summary), total:matches.length, page:current};
+  // A task query already needs the current snapshot. Reuse it for the dashboard.
+  const extra=params.get("due") && params.get("overview")==="1"
+    ? {overview:require("./inquiry-overview").overview(user,visible)} : {};
+  return {...extra, items:matches.slice((current-1)*size, current*size).map(summary), total:matches.length, page:current};
 }
 
 module.exports = {pageOfInquiries, indexedPage, projectBatch};

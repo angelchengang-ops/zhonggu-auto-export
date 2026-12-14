@@ -13,20 +13,22 @@ function matches(lead,binding){
 async function isCurrent(id,binding,event={}){
   const user=await staff(event,binding.staff);
   if(!user || user.dingUserId!==binding.recipient)return false;
-  const {items}=await readLeads({syncForms:false});
+  const {items}=await readLeads({syncForms:false,id});
   return matches(items.find(l=>l.id===id),binding);
 }
 function cardOrigin(event){
   const url=new URL(event.rawUrl||"https://zhongguauto.com");
   return /^deploy-preview-\d+--zhonggu-auto-export\.netlify\.app$/.test(url.hostname) ? "https://"+url.hostname : "https://zhongguauto.com";
 }
-async function notify(event,lead){
+async function notify(event,lead,{defer=false}={}){
   if(!lead.assignedTo || !lead.assignmentVersion)return null;
   const member=await staff(event,lead.assignedTo);
   if(!member?.dingUserId)return {state:"unbound"};
   const store=await openAssignmentStore(event);
-  const ref=await createOutbox(store).enqueue(lead,{version:lead.assignmentVersion,staff:lead.assignedTo,recipient:member.dingUserId,origin:cardOrigin(event)});
-  return status(store,ref);
+  const binding={version:lead.assignmentVersion,staff:lead.assignedTo,recipient:member.dingUserId,origin:cardOrigin(event)};
+  const result=await createOutbox(store).enqueue(lead,binding,{defer});
+  if(defer && result.created)return {ref:result.ref,state:"queued"};
+  return status(store,defer ? result.ref : result);
 }
 async function status(store,ref){
   const job=await store.get("jobs/"+ref,{type:"json"});

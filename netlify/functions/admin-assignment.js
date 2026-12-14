@@ -12,7 +12,7 @@ exports.handler=async event=>{
     if(event.httpMethod==="POST" && !q.has("lead"))return json(405,{});
     if(q.has("lead")){
       if(user.role!=="admin")return json(403,{});
-      const {items}=await readLeads({syncForms:false});
+      const {items}=await readLeads({syncForms:false,id:q.get("lead")});
       const lead=items.find(l=>l.id===q.get("lead") && !l.is_test);
       if(!lead?.assignmentVersion || !lead.assignedTo)return json(200,{state:"none"});
       const store=await openAssignmentStore(event);
@@ -32,6 +32,9 @@ exports.handler=async event=>{
       }
       if(!binding && event.httpMethod==="POST") return json(200,await assignment.notify(event,lead));
       if(!binding) return json(200,{state:"missing"});
+      if(event.httpMethod==="POST" && !(await store.get("jobs/"+ref,{type:"json"})))
+        return json(200,await assignment.notify(event,lead));
+      if(event.httpMethod==="GET" && q.has("peek"))return json(200,await assignment.status(store,ref));
       await createOutbox(store).process(ref);
       return json(200,await assignment.status(store,ref));
     }
@@ -46,7 +49,7 @@ exports.handler=async event=>{
       return json(200,await assignment.status(store,ref));
     }
     if(user.id!==binding.staff || user.dingUserId!==binding.recipient)return json(403,{});
-    const {items}=await readLeads({syncForms:false});
+    const {items}=await readLeads({syncForms:false,id:binding.leadId});
     const lead=items.find(l=>l.id===binding.leadId);
     if(!assignment.matches(lead,binding)){
       await audit(event,user,"改派后打开旧卡片",binding.leadId);
