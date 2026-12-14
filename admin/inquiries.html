@@ -48,8 +48,8 @@
     #taskCounts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
     #taskCounts button{cursor:pointer;min-width:0;text-align:left;display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:space-between;color:#344767;background:#f5f8fc;border:1px solid transparent;border-radius:8px;padding:12px;font:inherit;font-size:14px}
     #taskCounts strong{font-size:22px;font-variant-numeric:tabular-nums}
-    #taskCounts [data-bucket=overdue]{background:#fff1ef;color:#ad3025}
-    #taskCounts [data-bucket=new]{background:#fff5e5;color:#945000}
+    #taskCounts [data-bucket=firstLate],#taskCounts [data-bucket=repeatLate],#taskCounts [data-bucket=overdue]{background:#fff1ef;color:#ad3025}
+    #taskCounts [data-bucket=firstPending]{background:#fff5e5;color:#945000}
     #taskCounts [data-bucket=today]{color:#115e52;background:#e8f7f2}
     #taskCounts button:hover,#taskCounts button[aria-pressed=true]{border-color:#255389;box-shadow:inset 0 0 0 1px #255389}
     #followDialog{width:min(480px,calc(100% - 24px));max-height:90dvh;overflow:auto}
@@ -70,7 +70,7 @@
   <main class="shell">
     <header class="topbar"><div><h1 id="pageTitle">询盘管理</h1><p id="pageSubtitle">轻量 CRM：网站询盘、WhatsApp 点击线索、分配改派、跟进记录和筛选导出。</p></div><div class="userbar"><span class="pill" id="currentUser">正在验证登录...</span><a class="btn" href="/admin/">后台首页</a><a class="btn" id="siteHomeLink" href="/">网站首页</a><a class="btn btn-primary" id="exportBtn" href="/api/admin/inquiries/export.csv">导出当前筛选 CSV</a><button class="btn" id="manualBtn" type="button">新增线索</button><button class="btn" id="logoutBtn" type="button">退出登录</button></div></header>
     <p><a class="btn" href="/admin/test-inquiries.html">测试记录</a></p>
-    <section id="tasks" hidden aria-label="跟进任务">
+    <section id="tasks" hidden aria-label="客户总览与跟进任务">
       <header><strong id="taskScope">跟进任务</strong><small>北京时间 08:00–18:00 · 每天计时</small><button class="btn" id="allTasks" type="button" data-bucket="" hidden>退出任务筛选</button></header>
       <div id="taskCounts"></div>
     </section>
@@ -85,7 +85,11 @@
       <h2 id="followTitle">记录跟进</h2>
       <p id="followCustomer"></p>
       <label>跟进结果（必填）<select id="followResult" required></select></label>
-      <label id="reasonArea" hidden>失效原因（必填）<select id="followReason"></select></label>
+      <label id="reasonArea" hidden>无效原因（必填）<select id="followReason"></select></label>
+      <label id="masterArea" hidden>主客户询盘编号<input id="masterId" maxlength="128" autocomplete="off"></label>
+      <label id="orderArea" hidden>本次订单编号<input id="dealOrder" maxlength="80" autocomplete="off"></label>
+      <label id="unitsArea" hidden>本次成交台数<input id="dealUnits" type="number" min="1" max="1000000" step="1"></label>
+      <label id="dealerArea" hidden>经销商维护<select id="priorityDealer"><option value="">普通</option><option value="yes">重点经销商（默认 14 天内回访）</option></select></label>
       <label>文字说明（必填）<textarea id="followNote" required maxlength="2000" placeholder="记录客户反馈、报价情况或未能联系的原因"></textarea></label>
       <label id="dateArea" hidden>下次跟进日期（北京时间，可选）<input type="date" id="followDate"></label>
       <p id="nextHint" aria-live="polite"></p>
@@ -163,12 +167,12 @@
       $("detailPanel").textContent = "正在读取询盘…";
     }
     const state = { user:null, salesUsers:[], inquiries:[], whatsappClicks:[], whatsappClicksLoaded:false, selectedId:"", editingId:"", assigningId:"", tab:"website", due:"" };
-    const statusText = { whatsapp_lead:"WhatsApp点击", new:"未处理", assigned:"已分配", contacted:"已跟进", quoted:"已报价", waiting:"等待回复", won:"成交", lost:"失效", closed:"关闭" };
+    const statusText = { whatsapp_lead:"WhatsApp点击", new:"未处理", assigned:"已分配", contacted:"已跟进", quoted:"已报价", waiting:"等待回复", won:"成交", lost:"无效", closed:"关闭" };
     const formalSources = new Set(["website_form","manual","email_reply","referral","phone","exhibition","other"]);
     const sourceText = { website_form:"\u7f51\u7ad9\u8be2\u76d8", whatsapp_form:"\u7f51\u7ad9\u8be2\u76d8", whatsapp_click:"WhatsApp \u70b9\u51fb", manual:"\u624b\u52a8\u5f55\u5165", email_reply:"\u5f00\u53d1\u4fe1\u56de\u590d", referral:"\u8001\u5ba2\u6237\u8f6c\u4ecb\u7ecd", phone:"\u7535\u8bdd\u5ba2\u6237", exhibition:"\u5c55\u4f1a\u5ba2\u6237", other:"\u5176\u4ed6", codex_validation:"\u6d4b\u8bd5\u6570\u636e", unknown:"\u672a\u77e5\u6765\u6e90" };
     const entryText = { car_sourcing:"汽车代采购", normal_form:"\u666e\u901a\u7f51\u7ad9\u8868\u5355", whatsapp_button:"WhatsApp \u6309\u94ae\u8868\u5355", home_get_fob:"\u9996\u9875 Get FOB Price", vehicle_button:"\u8f66\u8f86\u8be6\u60c5\u9875\u6309\u94ae", landing_button:"\u843d\u5730\u9875\u6309\u94ae", quick_quote:"\u5feb\u901f\u8be2\u4ef7\u8868\u5355", unknown:"\u672a\u77e5\u6765\u6e90\u5165\u53e3" };
-        const adminStatGroups = [{title:"\u5ba2\u6237\u7ebf\u7d22\u7edf\u8ba1",items:[["\u603b\u5ba2\u6237\u7ebf\u7d22","customerLeads.total"],["\u5168\u90e8\u7ebf\u7d22","source.allLeads"],["\u4eca\u65e5\u65b0\u589e\u5ba2\u6237","customerLeads.today"],["\u6628\u65e5\u65b0\u589e\u5ba2\u6237","customerLeads.yesterday"],["\u8fd1 7 \u5929\u5ba2\u6237","customerLeads.last7Days"],["\u672c\u6708\u5ba2\u6237","customerLeads.thisMonth"]]},{title:"\u6765\u6e90\u7edf\u8ba1",items:[["\u7f51\u7ad9\u8be2\u76d8","source.websiteForm"],["WhatsApp \u6309\u94ae\u8868\u5355","source.whatsappForm"],["\u624b\u52a8\u5f55\u5165","source.manual"],["销售自主录入","source.salesManual"],["WhatsApp \u70b9\u51fb","source.whatsappClickLeads"],["WhatsApp \u539f\u59cb\u70b9\u51fb\u6b21\u6570","source.whatsappRawClicks"],["WhatsApp \u70b9\u51fb\u8f6c\u8868\u5355\u6570","source.whatsappConvertedClicks"],["WhatsApp \u70b9\u51fb\u8f6c\u5316\u7387","source.whatsappClickConversionRate"]]},{title:"\u5206\u914d\u7edf\u8ba1",items:[["\u672a\u5206\u914d","assignment.unassigned"],["\u5df2\u5206\u914d","assignment.assigned"],["Chen Gang","assignment.admin_chen"],["\u90d1\u56fd\u5fd7","assignment.sales_zheng"]]},{title:"\u8ddf\u8fdb\u72b6\u6001\u7edf\u8ba1",items:[["\u65b0\u7ebf\u7d22","status.new"],["\u5df2\u8054\u7cfb","status.contacted"],["\u5df2\u62a5\u4ef7","status.quoted"],["\u7b49\u5f85\u56de\u590d","status.waiting"],["\u6210\u4ea4","status.won"],["\u5931\u6548","status.lost"],["\u5df2\u5173\u95ed","status.closed"]]}];
-    const salesStats = [["我的未处理线索","new"],["已联系客户","contacted"],["成交客户","won"]];
+        const adminStatGroups = [{title:"\u5ba2\u6237\u7ebf\u7d22\u7edf\u8ba1",items:[["询盘记录总数","customerLeads.total"],["\u5168\u90e8\u7ebf\u7d22","source.allLeads"],["\u4eca\u65e5\u65b0\u589e\u5ba2\u6237","customerLeads.today"],["\u6628\u65e5\u65b0\u589e\u5ba2\u6237","customerLeads.yesterday"],["\u8fd1 7 \u5929\u5ba2\u6237","customerLeads.last7Days"],["\u672c\u6708\u5ba2\u6237","customerLeads.thisMonth"]]},{title:"\u6765\u6e90\u7edf\u8ba1",items:[["\u7f51\u7ad9\u8be2\u76d8","source.websiteForm"],["WhatsApp \u6309\u94ae\u8868\u5355","source.whatsappForm"],["\u624b\u52a8\u5f55\u5165","source.manual"],["销售自主录入","source.salesManual"],["WhatsApp \u70b9\u51fb","source.whatsappClickLeads"],["WhatsApp \u539f\u59cb\u70b9\u51fb\u6b21\u6570","source.whatsappRawClicks"],["WhatsApp \u70b9\u51fb\u8f6c\u8868\u5355\u6570","source.whatsappConvertedClicks"],["WhatsApp \u70b9\u51fb\u8f6c\u5316\u7387","source.whatsappClickConversionRate"]]},{title:"\u5206\u914d\u7edf\u8ba1",items:[["\u672a\u5206\u914d","assignment.unassigned"],["\u5df2\u5206\u914d","assignment.assigned"],["Chen Gang","assignment.admin_chen"],["\u90d1\u56fd\u5fd7","assignment.sales_zheng"]]},{title:"\u8ddf\u8fdb\u72b6\u6001\u7edf\u8ba1",items:[["\u65b0\u7ebf\u7d22","status.new"],["\u5df2\u8054\u7cfb","status.contacted"],["\u5df2\u62a5\u4ef7","status.quoted"],["\u7b49\u5f85\u56de\u590d","status.waiting"],["当前阶段为成交","status.won"],["无效","status.lost"],["\u5df2\u5173\u95ed","status.closed"]]}];
+    const salesStats = [["我的未处理线索","new"],["已联系客户","contacted"],["曾成交客户","customersWon"]];
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
     const val = (v) => String(v ?? "").trim();
     const assignmentKey = (v="") => val(v).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g,"_").replace(/^_+|_+$/g,"");
@@ -346,7 +350,9 @@
       console.log("[CRM whatsapp_button_form samples]", whatsappButtonFormLeads.slice(0, 3));
     }
     function updateTabCounts(s={}){ const labels={website:"\u7f51\u7ad9\u8be2\u76d8",manual:"\u624b\u52a8\u5f55\u5165",whatsapp:"WhatsApp \u70b9\u51fb",all:"\u5168\u90e8\u7ebf\u7d22"}; const keys={website:"tabs.websiteForm",manual:"tabs.manual",whatsapp:"tabs.whatsappClick",all:"tabs.all"}; document.querySelectorAll(".tab[data-tab]").forEach((button)=>{ const tab=button.dataset.tab; button.textContent=(labels[tab]||tab)+"\uff08"+statValue(s, keys[tab])+"\uff09"; }); }
-    const taskNames={overdue:"已逾期",new:"新客户待联系",today:"今日待跟进",tomorrow:"明日待跟进",verify:"待核实",history:"历史待梳理"};
+    const taskNames={total:"客户总数",valid:"有效客户",invalid:"无效客户",customersWon:"曾成交客户",dormant:"沉睡客户",priority:"重点经销商",
+      firstPending:"待首联（含超时）",firstLate:"首联超时",repeatLate:"其他逾期",today:"今日待跟进",tomorrow:"明日待跟进",
+      maintenance:"老客待维护",verify:"联系方式待核实",review:"无效待审",history:"历史待梳理",overdue:"全部逾期",new:"待首联（未超时）"};
     const bj=t=>new Date(new Date(t).getTime()+8*3600000).toISOString().slice(0,16).replace("T"," ");
     let taskData=null, statsSeq=0, followTarget=null;
     function taskText(t){
@@ -362,9 +368,11 @@
       const owner=state.user.role==="admin"?$("salesFilter").value:"";
       const data=owner?taskData.tasksByOwner?.[owner]:taskData.taskCounts;
       $("tasks").hidden=false;
-      $("taskCounts").innerHTML=Object.entries(taskNames).map(([key,name])=>
+      $("taskCounts").innerHTML=Object.entries(taskNames)
+        .filter(([key])=>key!=="new" && (key!=="history" || data?.history || state.due==="history"))
+        .map(([key,name])=>
         '<button type="button" data-bucket="'+key+'" aria-pressed="'+(key===state.due)+'"><span>'+name+'</span><strong>'+Number(data?.[key]||0)+'</strong></button>').join("");
-      $("taskScope").textContent=(owner?salesName(owner):state.user.role==="admin"?"全部负责人":"我的任务")+
+      $("taskScope").textContent=(owner?salesName(owner):state.user.role==="admin"?"全公司（含未分配）":"我的客户")+
         (state.due?" · "+(taskNames[state.due]||"待办合集"):"");
       $("allTasks").hidden=!state.due;
     }
@@ -396,10 +404,12 @@
       if(!item.followupVersion||!item.followupResults||!item.lostReasons)return toast("请刷新后重新打开客户详情。",true);
       followTarget=item;
       $("followForm").reset();$("followError").textContent="";
-      $("followCustomer").textContent=item.name||"当前客户";
+      $("followCustomer").textContent=(item.name||"当前客户")+(item.reviewReason?" · 申请无效原因："+item.reviewReason:"");
+      $("dealerArea").hidden=item.customerType!=="汽车经销商" || !!item.reviewReason || choice==="restore";
+      $("priorityDealer").value=item.priority?"yes":"";
       const results=choice==="restore"?{restore:["恢复跟进"]}:item.followupResults;
       $("followResult").replaceChildren(new Option("请选择跟进结果",""),...Object.entries(results).map(([id,r])=>new Option(r[0],id)));
-      $("followReason").replaceChildren(new Option("请选择失效原因",""),...item.lostReasons.map(r=>new Option(r,r)));
+      $("followReason").replaceChildren(new Option("请选择无效原因",""),...item.lostReasons.map(r=>new Option(r,r)));
       $("followResult").value=choice||"";
       $("followDate").min=bj(Date.now()+86400000).slice(0,10);
       syncFollowup();
@@ -407,16 +417,27 @@
     }
     function syncFollowup(){
       const key=$("followResult").value;
-      const days=key==="silent"?[1,3,7,15,30][Math.min(4,followTarget.followupStreak||0)]:followTarget.followupResults[key]?.[2];
+      let days=key==="silent"?[1,3,7,15,30][Math.min(4,followTarget.followupStreak||0)]:followTarget.followupResults[key]?.[2];
+      if($("priorityDealer").value==="yes" && days)days=Math.min(days,14);
+      if(key==="silent" && followTarget.followupStreak>=4 && Date.now()-Date.parse(followTarget.silentSince)>=60*86400000)days=90;
+      const merge=state.user.role==="admin" && ((key==="lost" && $("followReason").value==="重复客户") ||
+        (key==="approve" && followTarget.reviewReason==="重复客户"));
+      $("masterArea").hidden=!merge;
+      $("masterId").required=merge;
+      $("orderArea").hidden=$("unitsArea").hidden=key!=="won";
+      $("dealOrder").disabled=$("dealUnits").disabled=key!=="won";
+      $("dealOrder").required=$("dealUnits").required=key==="won";
       $("reasonArea").hidden=key!=="lost";
       $("followReason").required=key==="lost";
       $("dateArea").hidden=!days;
       $("followDate").disabled=!days;
       $("nextHint").textContent=days?($("followDate").value?"已指定下次跟进日期":"默认 "+days+" 天后跟进，留空使用默认日期"):
-        key==="invalid"?"转为待核实，暂停常规联系催办。":key==="restore"?"恢复后重新安排首次联系。":key?"结束常规跟进提醒。":"";
+        key==="invalid"?"暂计有效，转入联系方式待核实。":key==="restore"?"恢复后重新安排跟进。":
+        merge?"保留原询盘，客户总数只计主记录。":key==="lost"&&state.user.role!=="admin"?"提交管理员审核，审核前暂计有效。":
+        key?"确认后计入无效，停止常规提醒。":"";
     }
     $("followResult").onchange=()=>{$("followDate").value="";syncFollowup();};
-    $("followDate").onchange=syncFollowup;
+    $("followReason").onchange=$("priorityDealer").onchange=$("followDate").onchange=syncFollowup;
     $("cancelFollow").onclick=()=>$("followDialog").close();
     $("followDialog").oncancel=e=>{if($("saveFollow").disabled)e.preventDefault();};
     function refreshTasks(){
@@ -433,7 +454,13 @@
       const result=$("followResult").value;
       const payload={version:item.followupVersion,note,result,
         date:$("followDate").disabled?"":$("followDate").value,
-        reason:result==="lost"?$("followReason").value:""};
+        reason:result==="lost"?$("followReason").value:"",
+        priority:$("priorityDealer").value==="yes",
+        duplicateOf:$("masterArea").hidden?"":$("masterId").value.trim()};
+      if(result==="won"){
+        payload.units=Number($("dealUnits").value);
+        payload.order=$("dealOrder").value.trim();
+      }
       button.disabled=$("cancelFollow").disabled=true;
       error.textContent="";
       try{
@@ -458,7 +485,7 @@
       const complete=await clicks;
       if(ticket!==statsSeq)return;
       if(!complete){state.whatsappClicksLoaded=false;toast("点击统计暂时无法刷新",true);}
-      let raw=data.stats||{}; let items=safeLeads(data.items||[],"stats response"); const s=normalizeStats(raw,items); debugSourceCounts(items); updateTabCounts(s); if(state.user?.role==="admin"){ $("stats").innerHTML=adminStatGroups.map(group=>`<section class="stat-group"><h2>${esc(group.title)}</h2><div class="stat-group-grid">${renderStatCards(group.items,s)}</div></section>`).join(""); return; } $("stats").innerHTML=renderStatCards(salesStats,s); }
+      let raw=data.stats||{}; let items=safeLeads(data.items||[],"stats response"); const s=normalizeStats(raw,items); debugSourceCounts(items); updateTabCounts(s); if(state.user?.role==="admin"){ $("stats").innerHTML=adminStatGroups.map(group=>`<section class="stat-group"><h2>${esc(group.title)}</h2><div class="stat-group-grid">${renderStatCards(group.items,s)}</div></section>`).join(""); return; } $("stats").innerHTML=renderStatCards(salesStats,{...s,customersWon:data.taskCounts?.customersWon??s.won}); }
     let listRequest = 0, currentPage = 1, appliedQuery = "";
     const pageSize = 50;
     function loadDashboard(page=1, background=false){
@@ -608,7 +635,8 @@
         const link=contactChannel(item);
         const assignLabel=hasValidAssignee(item)?"\u6539\u6d3e":"\u5206\u914d\u5ba2\u6237";
         const clickAction=item.converted===true?(item.convertedLeadId?'<button class="btn btn-green" data-action="view-related" data-lead-id="'+esc(item.convertedLeadId)+'">\u67e5\u770b\u5173\u8054\u7ebf\u7d22</button>':'<button class="btn" disabled>\u5df2\u8f6c\u5316</button>'):'<button class="btn" disabled>\u672a\u8f6c\u5316</button>';
-        const actions=isClick?clickAction:(link?'<button class="btn btn-green" data-action="contact" data-id="'+esc(item.id)+'">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>'+(item.whatsappReview==="pending"?"号码待核实":"无客户 WhatsApp")+'</button>')+(state.user?.role==="admin"?'<button class="btn" data-action="assign" data-id="'+esc(item.id)+'">'+assignLabel+'</button>':"");
+        const actions=isClick?clickAction:(item.contactPaused||item.task?.bucket==="review"||["lost","closed"].includes(item.status))?
+          '<span>暂停联系</span>':(link?'<button class="btn btn-green" data-action="contact" data-id="'+esc(item.id)+'">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>'+(item.whatsappReview==="pending"?"号码待核实":"无客户 WhatsApp")+'</button>')+(state.user?.role==="admin"?'<button class="btn" data-action="assign" data-id="'+esc(item.id)+'">'+assignLabel+'</button>':"");
         return '<tr class="'+(item.id===state.selectedId?"selected":"")+'" data-id="'+esc(item.id)+'"><td>'+esc(fmt(item.createdAt))+'</td><td class="compact">'+esc(customerName)+'</td><td class="compact">'+esc(countryMarketText(item))+'</td><td>'+esc(isClick?"-":(item.whatsappReview==="pending" ? "号码待核实" : item.whatsappReview==="manual_verified" ? "人工已核实" : item.replyChannel ? "详情中查看" : "-"))+'</td><td class="compact">'+esc(vehicle)+'</td><td>'+esc(isClick?"-":(item.quantity||"-"))+'</td><td>'+esc(isClick?"-":quoteType)+'</td><td class="compact">'+esc(isClick?"-":(item.destinationPort||"-"))+'</td><td>'+esc(item.sourceChannel==="sales_self_entry"?"销售自主录入":sourceText[source]||"\u672a\u77e5\u6765\u6e90")+'</td><td><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span>'+(item.task?'<small class="task-line">'+esc(taskText(item.task))+'</small>':'')+'</td><td>'+esc(isClick?"\u672a\u5206\u914d":salesNameForItem(item))+'</td><td class="actions">'+actions+'</td></tr>';
       }).join("");
       $("rows").innerHTML=rows;
@@ -797,22 +825,31 @@
       const editButton=mayEditProfile(item)?'<button type="button" class="btn btn-primary" data-detail-action="edit-profile">编辑客户信息</button>':"";
       const customerName=item.name||item.customerName||"\u5ba2\u6237\u672a\u77e5";
       const vehicle=item.vehicle||item.interestedModel||"-";
-      const ended=["lost","won","closed"].includes(item.status);
+      const ended=["lost","closed"].includes(item.status);
       const followButton=ended?(canAssign?'<button class="btn btn-primary" data-detail-action="restore">恢复跟进</button>':""):
-        '<button class="btn btn-primary" data-detail-action="follow">记录跟进</button>';
-      const noteHtml=notes(item).length?notes(item).slice().reverse().map(n=>'<div class="note"><strong>'+esc(fmt(n.createdAt))+" "+esc(n.authorName||"")+'</strong><br>'+(n.label?'<b>'+esc(n.label+(n.reason?" · "+n.reason:""))+'</b><br>':"")+esc(n.text||"")+(n.nextAt?'<br>下次跟进 '+esc(bj(n.nextAt).slice(0,10)):"")+'</div>').join(""):'<p>\u6682\u65e0\u8ddf\u8fdb\u8bb0\u5f55\u3002</p>';
+        item.reviewReason&&!canAssign?"<span>等待管理员审核</span>":
+        '<button class="btn btn-primary" data-detail-action="follow">'+(item.reviewReason?"审核无效申请":"记录跟进")+'</button>';
+      const noteHtml=notes(item).length?notes(item).slice().reverse().map(n=>'<div class="note"><strong>'+esc(fmt(n.createdAt))+" "+esc(n.authorName||"")+'</strong><br>'+(n.label?'<b>'+esc(n.label+(n.reason?" · "+n.reason:""))+'</b><br>':"")+(n.order?"订单 "+esc(n.order)+" · "+esc(n.units)+" 台<br>":"")+esc(n.text||"")+(n.nextAt?'<br>下次跟进 '+esc(bj(n.nextAt).slice(0,10)):"")+'</div>').join(""):'<p>\u6682\u65e0\u8ddf\u8fdb\u8bb0\u5f55\u3002</p>';
       const pending=item.whatsappReview==="pending", verified=item.whatsappReview==="manual_verified";
       const reviewButton=mayEditProfile(item) && item.rawWhatsapp && (pending || verified)
         ? '<button class="btn '+(pending?'btn-primary':'')+'" data-detail-action="review-wa">'+(verified?"撤销人工核实":"确认 WhatsApp 可用")+'</button>' : "";
-      const waBtn=item.whatsappReview==="pending" ? '<button class="btn" data-detail-action="copy-raw-wa">复制待核实原号码</button>'+((item.whatsappUsername||item.email)?'<button class="btn btn-green" data-detail-action="contact">通过其他联系方式联系</button>':"") : item.whatsappUsername&&!item.whatsapp&&item.replyChannel!=="email"?'<button class="btn btn-green" data-detail-action="contact">打开客户 WhatsApp</button><button class="btn" data-detail-action="copy-username">复制账号</button>':item.email&&!item.whatsapp?'<button class="btn btn-green" data-detail-action="contact">邮件回复</button>':item.whatsapp?'<button class="btn" data-detail-action="copy-wa">\u590d\u5236 WhatsApp</button><button class="btn btn-green" data-detail-action="contact">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>\u65e0\u5ba2\u6237 WhatsApp</button>';
-      const assignment=canAssign?'<button class="btn" data-detail-action="assign">'+(hasValidAssignee(item)?"\u6539\u6d3e":"\u5206\u914d\u5ba2\u6237")+'</button>':"";
+      const waBtn=ended||item.reviewReason?"":item.whatsappReview==="pending" ? '<button class="btn" data-detail-action="copy-raw-wa">复制待核实原号码</button>'+((item.whatsappUsername||item.email)?'<button class="btn btn-green" data-detail-action="contact">通过其他联系方式联系</button>':"") : item.whatsappUsername&&!item.whatsapp&&item.replyChannel!=="email"?'<button class="btn btn-green" data-detail-action="contact">打开客户 WhatsApp</button><button class="btn" data-detail-action="copy-username">复制账号</button>':item.email&&!item.whatsapp?'<button class="btn btn-green" data-detail-action="contact">邮件回复</button>':item.whatsapp?'<button class="btn" data-detail-action="copy-wa">\u590d\u5236 WhatsApp</button><button class="btn btn-green" data-detail-action="contact">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>\u65e0\u5ba2\u6237 WhatsApp</button>';
+      const assignment=canAssign&&!ended&&!item.reviewReason?'<button class="btn" data-detail-action="assign">'+(hasValidAssignee(item)?"\u6539\u6d3e":"\u5206\u914d\u5ba2\u6237")+'</button>':"";
       const classifyButton=state.user?.canClassifyTests ? '<button class="btn" data-detail-action="mark-test">标记为测试</button>' : "";
       const adminDetailActions=canAssign?'<button class="btn" data-detail-action="copy-url">\u590d\u5236\u6765\u6e90\u9875\u9762</button><button class="btn" data-detail-action="copy-notice">\u590d\u5236\u901a\u77e5\u4e1a\u52a1\u5458\u6587\u6848</button>':"";
       const clickFields=(isWhatsappButtonEntry(item)||item.leadSessionId||item.hasRelatedWhatsappClick) ? detailItem("\u70b9\u51fb\u6765\u6e90",item.hasRelatedWhatsappClick?"\u662f":"\u5426")+detailItem("leadSessionId",item.leadSessionId)+detailItem("\u9996\u6b21\u70b9\u51fb\u65f6\u95f4",fmt(item.firstClickAt))+detailItem("\u6700\u8fd1\u70b9\u51fb\u65f6\u95f4",fmt(item.lastClickAt))+detailItem("\u63d0\u4ea4\u524d\u70b9\u51fb\u6b21\u6570",item.clickCountBeforeSubmit)+detailItem("\u5173\u8054\u70b9\u51fb\u8bb0\u5f55\u6570",Array.isArray(item.relatedClickIds)?item.relatedClickIds.length:0) : "";
       const duplicateFields=Number(item.duplicateSubmitCount||0)>0 ? detailItem("\u91cd\u590d\u63d0\u4ea4\u6b21\u6570",item.duplicateSubmitCount)+detailItem("\u6700\u8fd1\u91cd\u590d\u63d0\u4ea4\u65f6\u95f4",fmt(item.lastDuplicateSubmitAt)) : "";
       const channel=contactChannel(item);
       const contactValue=channel==="email"?item.email:verified?"+"+item.whatsapp:pending?item.whatsappUsername:item.rawWhatsapp||item.whatsapp||item.whatsappUsername;
-      const fields=(pending?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):verified?detailItem("号码校验","人工已核实",true):"")
+      const transactionInfo=item.dealCount?detailItem("累计成交",item.dealCount+" 次 · "+
+        (item.dealCount>item.unknownUnits?item.dealUnits+" 台":"")+(item.unknownUnits?"（"+item.unknownUnits+" 笔台数待补）":""))+
+        detailItem("最近成交",item.lastDealAt?bj(item.lastDealAt):"日期待补"):"";
+      const fields=detailItem("询盘编号",item.id)+transactionInfo+
+        (item.duplicateOf?detailItem("已合并至",item.duplicateOf,true):"")+
+        (item.reviewReason?detailItem("无效待审",item.reviewReason,true):"")+
+        (item.priority?detailItem("维护等级","重点经销商"):"")+
+        (item.dormant?detailItem("维护状态","沉睡客户"):"")+
+        (pending?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):verified?detailItem("号码校验","人工已核实",true):"")
         +detailItem("客户类型",item.customerType||customerTypes[0])+detailItem("公司名称",item.companyName||"—")
         +detailItem("回复渠道",channel || (pending?"号码待核实":"-"))+detailItem("语言",item.language)+detailItem("客户姓名",customerName)
         +detailItem("回复联系方式",contactValue||"-")+(verified?"":detailItem("国家区号",item.countryCode)+detailItem("本地号码",item.whatsappLocal))
@@ -820,12 +857,12 @@
       let primary = "";
       if (inquiryId) {
         const byEmail = channel==="email";
-        const contact = (byEmail ? item.email : item.whatsapp || item.whatsappUsername)
+        const contact = !ended && !item.reviewReason && (byEmail ? item.email : item.whatsapp || item.whatsappUsername)
           ? '<button class="btn btn-green" data-detail-action="contact">'+(byEmail ? "发邮件" : "打开客户 WhatsApp")+'</button>' : "";
-        const quickSales = canAssign && !item.assignedTo
+        const quickSales = canAssign && !ended && !item.reviewReason && !item.assignedTo
           ? state.salesUsers.filter(user => user.role === "sales").slice(0, 2) : [];
         const quick = quickSales.map(user => '<button class="btn btn-primary" data-detail-action="quick-assign" data-staff="'+esc(user.id)+'">分配给'+esc(user.name)+'</button>').join("");
-        const choose = canAssign ? '<button class="btn" data-detail-action="assign">'+(item.assignedTo ? "改派销售" : quick ? "选择其他销售" : "分配给销售")+'</button>' : "";
+        const choose = canAssign && !ended && !item.reviewReason ? '<button class="btn" data-detail-action="assign">'+(item.assignedTo ? "改派销售" : quick ? "选择其他销售" : "分配给销售")+'</button>' : "";
         primary = '<p>'+esc([item.country, vehicle].filter(Boolean).join(" · "))+'</p><p>当前负责人：'+esc(item.assignedTo ? salesForItem(item)?.name || item.assignedTo : "未分配")+'</p><div class="inquiry-primary">'+quick+contact+choose+'</div>';
       }
       $("detailPanel").innerHTML='<h2>'+esc(customerName)+'</h2>'+primary+'<p><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></p><div class="detail-grid">'+fields+detailItem("跟进任务",taskText(item.task)||(ended?"已结束":"待分配"),true)+(item.assignedAt?detailItem("本次接手时间（北京）",bj(item.assignedAt),true):"")+detailItem("\u5f53\u524d\u8d1f\u8d23\u4eba",salesNameForItem(item))+detailItem("\u6700\u540e\u8ddf\u8fdb\u65f6\u95f4",fmt(item.lastFollowUpAt))+detailItem("\u5907\u6ce8",latestNote(item)?.text||item.note,true)+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+editButton+reviewButton+(inquiryId ? '' : waBtn+assignment)+followButton+'<button class="btn" data-detail-action="note">\u7f16\u8f91\u5907\u6ce8</button>'+adminDetailActions+classifyButton+'</div><h3>\u8ddf\u8fdb\u8bb0\u5f55</h3><div class="notes">'+noteHtml+'</div>'+profileHistory(item);

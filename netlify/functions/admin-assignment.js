@@ -55,6 +55,7 @@ exports.handler=async event=>{
       await audit(event,user,"改派后打开旧卡片",binding.leadId);
       return json(403,{});
     }
+    if(require("../lib/followup").contactPaused(lead))return json(409,{error:"CONTACT_PAUSED"});
     await audit(event,user,"从钉钉打开分配询盘",lead.id);
     const {id,country,vehicle,quantity,message,email,whatsapp,name}=lead;
     return json(200,{item:{id,country,vehicle,quantity,message,email,whatsapp,name}});
