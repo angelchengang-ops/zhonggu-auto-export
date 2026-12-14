@@ -190,11 +190,18 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
   const requestedSource = clean(options.sourceType || body.sourceType || body.source_type || body.source).toLowerCase();
   const isClick = options.kind === "whatsapp_click" || requestedSource === "whatsapp_click" || clean(body.eventType || body.event_type).toLowerCase().includes("click");
   const isManual = options.kind === "manual" || requestedSource === "manual";
-  const review = !isClick && ["pending","format_valid"].includes(body.whatsappReview) ? body.whatsappReview : "";
+  let review = !isClick && ["pending","format_valid"].includes(body.whatsappReview) ? body.whatsappReview : "";
+  // Only a persisted, matching attestation can authorize an exception. New submissions never can.
+  const proof=body.profileRecord?.verification;
+  if (!isClick && body.whatsappReview==="manual_verified") {
+    const valid=!options.kind && Array.isArray(body.profileRecord?.history) && proof?.actorId && proof.at &&
+      proof.raw===body.rawWhatsapp && proof.number===body.whatsapp && /^[1-9]\d{6,14}$/.test(proof.number);
+    review=valid?"manual_verified":"pending";
+  }
   if(review){
     const raw=clean(body.rawWhatsapp);
     const phone=review==="format_valid" && require("../../scripts/lib/phone").normalize(raw);
-    whatsapp={...whatsapp,rawWhatsapp:raw,whatsapp:phone?phone.number.slice(1):""};
+    whatsapp={...whatsapp,rawWhatsapp:raw,whatsapp:review==="manual_verified"?proof.number:phone?phone.number.slice(1):""};
   }
   const source = isClick ? "whatsapp_click" : isManual ? "manual" : "website_form";
   const sourceType = isClick ? "whatsapp_click" : isManual ? "manual" : "website";
@@ -422,7 +429,7 @@ const readLeads = async (options = {}) => {
 };
 
 const createLead = async (body, event = {}, options = {}) => {
-  const lead = normalizeLead(body, event, options);
+  const lead = normalizeLead({...body,profileRecord:undefined}, event, options);
   delete lead.profileRecord;
   lead.assignmentVersion = options.kind==="manual" && lead.assignedTo ? crypto.randomUUID() : "";
   return mutateLeads(async existing => {
@@ -499,9 +506,9 @@ const recoverSyntheticFormAttempts = async (testId = "", approvedIds = []) => {
   });
 };
 
-async function editProfile(id, input, user) {
+async function editProfile(id, input, user, review=false) {
   // Contact changes need a consistent duplicate check, including concurrent creates.
-  const contactEdit=["whatsapp","whatsappUsername","email"].some(k=>Object.hasOwn(input?.changes || {},k));
+  const contactEdit=review || ["whatsapp","whatsappUsername","email"].some(k=>Object.hasOwn(input?.changes || {},k));
   return mutateLeads(async items=>{
     const index=items.findIndex(item=>item.id===id);
     if(index<0) return {value:null};
@@ -512,7 +519,8 @@ async function editProfile(id, input, user) {
     if(current.is_test || marked.has(id) || sourceTypeOf(current)==="whatsapp_click")
       throw Object.assign(new Error("该记录只读。"),{statusCode:403});
     const others=contactEdit ? items.filter(i=>!i.is_test && !marked.has(i.id) && sourceTypeOf(i)!=="whatsapp_click") : [];
-    const next=require("../lib/customer-profile").edit(current,input,user,others);
+    const profile=require("../lib/customer-profile");
+    const next=(review ? profile.reviewWhatsapp : profile.edit)(current,input,user,others);
     const saved=normalizeLead(next);
     items[index]=saved;
     return {items,value:saved};
@@ -531,6 +539,8 @@ const updateLead = async (id, patch = {}, user = {}, onSaved) => {
     if (Object.prototype.hasOwnProperty.call(patch, field)) next[field] = clean(patch[field]);
   });
   if(current.whatsappReview && Object.prototype.hasOwnProperty.call(patch,"whatsapp")){
+    if (current.whatsappReview==="manual_verified")
+      throw Object.assign(new Error("请通过编辑客户信息修改已核实号码。"),{statusCode:409});
     const raw=clean(patch.whatsapp);
     const folded=require("../../scripts/lib/phone").digits(raw);
     const phone=/^(?:\+|00)/.test(folded)?require("../../scripts/lib/phone").normalize(folded):null;

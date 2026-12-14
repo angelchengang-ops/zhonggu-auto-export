@@ -81,12 +81,12 @@ exports.handler = async (event) => {
     await security.audit(event,user,enabled ? "标记为测试" : "恢复为正式询盘",parts[0]);
     return json(200, {success:true});
   }
-  if (parts.length === 2 && parts[0] && parts[1] === "profile") {
+  if (parts.length === 2 && parts[0] && ["profile","whatsapp-review"].includes(parts[1])) {
     if (event.httpMethod !== "POST") return json(405,{success:false,message:"Method not allowed"});
     if (!["admin","sales"].includes(user.role)) return json(403,{success:false,message:"无权编辑客户资料。"});
     if (!/application\/json/i.test(event.headers?.["content-type"] || event.headers?.["Content-Type"] || ""))
       return json(415,{success:false,message:"请从客户详情保存。"});
-    const saved=await require("./crm-store").editProfile(parts[0],parseBody(event),user);
+    const saved=await require("./crm-store").editProfile(parts[0],parseBody(event),user,parts[1]==="whatsapp-review");
     if (!saved) return json(404,{success:false,message:"客户已改派或无权编辑，请刷新列表。"});
     const fields=Object.keys(saved.profileRecord.history.at(-1).changes);
     // The full history is already durable. Only field names go to the shared activity log.
@@ -155,14 +155,14 @@ exports.handler = async (event) => {
     const action = parts[1] || "";
     const body = parseBody(event);
     if (action === "contact-email" || action === "contact-whatsapp") {
-      const current = (await readLeads({syncForms:false})).items.find(item => item.id === id && (user.role === "admin" || item.assignedTo === user.id));
+      const current = (await readLeads({syncForms:false,id})).items.find(item => item.id === id && (user.role === "admin" || item.assignedTo === user.id));
       if (!current) return json(404,{success:false,message:"找不到该询盘"});
       if(current.is_test) return json(403,{success:false,message:"测试记录为只读"});
       const email = action === "contact-email";
       const url = email ? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(current.email) ? "mailto:"+encodeURIComponent(current.email)+"?subject="+encodeURIComponent("Zhonggu Auto Export — "+current.vehicle) : "") : whatsappUrl(current);
       if (!url) return json(400,{success:false,message:"该询盘缺少有效联系方式"});
       await security.audit(event,user,email ? "打开邮件草稿" : "打开 WhatsApp",id);
-      return json(200,{success:true,ok:true,url,inquiry:present(current),item:present(current)});
+      return json(200,{success:true,ok:true,url,inquiry:present(current),item:present(current),summary:security.summary(current)});
     }
     const patch = action === "assign" ? { assignedTo: body.assignedTo ?? body.userId ?? body.salesId ?? "", onlyIfUnassigned: body.onlyIfUnassigned === true }
       : action === "status" ? { status: body.status }

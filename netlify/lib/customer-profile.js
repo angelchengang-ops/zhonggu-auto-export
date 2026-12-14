@@ -9,11 +9,11 @@ const fields = Object.keys(limits);
 function fail(message, statusCode=400) { throw Object.assign(new Error(message),{statusCode}); }
 function snapshot(lead) {
   return Object.fromEntries(fields.map(key => [key, key==="whatsapp"
-    ? lead.rawWhatsapp || lead.whatsapp || "" : lead[key] || ""]));
+    ? (lead.whatsappReview==="manual_verified" ? "+"+lead.whatsapp : lead.rawWhatsapp || lead.whatsapp || "") : lead[key] || ""]));
 }
 function version(lead) {
   return createHash("sha256").update(JSON.stringify([lead.id, lead.updatedAt, lead.assignedTo,
-    lead.assignmentVersion, lead.profileRecord?.history.length || 0, snapshot(lead)])).digest("hex");
+    lead.assignmentVersion, lead.whatsappReview, lead.rawWhatsapp, lead.profileRecord?.history.length || 0, snapshot(lead)])).digest("hex");
 }
 function detail(lead, user) {
   const {profileRecord, raw, ...item} = lead;
@@ -35,13 +35,66 @@ function changedContactExists(current, next, others) {
   });
 }
 
-function edit(current, input, user, others) {
+function authorize(current,input,user) {
   if (!user.id || !(user.role==="admin" || user.role==="sales" && current.assignedTo===user.id))
     fail("客户已改派或无权编辑，请刷新列表。",403);
   if (current.is_test || current.source==="whatsapp_click") fail("此记录不允许编辑。",403);
+  if (input?.version!==version(current)) fail("客户资料已更新，请重新打开该客户后再操作。",409);
+}
+
+// This is an employee attestation for a specific WhatsApp destination, not phone validation.
+function reviewWhatsapp(current, input, user, others) {
+  authorize(current,input,user);
+  const revoke=input.action==="revoke";
+  const allowed=revoke ? ["version","action"] : ["version","action","confirmed","number"];
+  if(Object.keys(input).some(k=>!allowed.includes(k))) fail("不支持的核实字段。");
+  if(!current.rawWhatsapp || current.whatsappReview!==(revoke?"manual_verified":"pending"))
+    fail("当前号码状态已变化，请刷新核对。",409);
+  const next={...current};
+  let evidence=null;
+  const at=new Date().toISOString();
+  if(revoke){
+    next.whatsappReview="pending";
+    next.whatsapp="";
+    next.replyChannel=next.whatsappUsername?"whatsapp":next.email?"email":"";
+  }else{
+    if(input.action!=="verify" || input.confirmed!==true || typeof input.number!=="string")
+      fail("请先确认已通过此号码与客户实际沟通。");
+    const value=phoneRules.digits(input.number).trim();
+    const number=value.replace(/[\s().-]/g,"").replace(/^(?:\+|00)/,"");
+    if(!/^(?:\+|00)/.test(value) || !/^[1-9]\d{6,14}$/.test(number) || /^(\d)\1+$/.test(number)
+        || phoneRules.review(value).status==="invalid")
+      fail("请照 WhatsApp 实际会话填写带 + 或 00 区号的完整号码。");
+    const {parsePhoneNumberFromString}=require("libphonenumber-js/max");
+    const parsed=parsePhoneNumberFromString("+"+number,{extract:false});
+    if(!parsed?.countryCallingCode || parsed.nationalNumber.length<4)
+      fail("请核对国际区号和号码。");
+    // Preserve significant zeros and the exact digits attested by the employee.
+    next.whatsapp=number;
+    next.whatsappReview="manual_verified";
+    next.replyChannel="whatsapp";
+    if(changedContactExists({...current,rawWhatsapp:""},next,others))
+      fail("该号码已用于其他客户记录，请联系管理员核对。",409);
+    evidence={number,raw:current.rawWhatsapp,at,actorId:user.id};
+  }
+  const diff={whatsappReview:revoke?["人工已核实","待核实"]:["待核实","人工已核实"],
+    whatsapp:[snapshot(current).whatsapp,snapshot(next).whatsapp]};
+  return recordEdit(current,next,user,diff,evidence,at);
+}
+
+function recordEdit(current,next,user,diff,verification,at=new Date().toISOString()) {
+  next.updatedAt=at;
+  const entry={at, actorId:user.id, actor:user.name || user.username || user.id, changes:diff};
+  next.profileRecord={original:current.profileRecord?.original || snapshot(current),
+    history:[...(current.profileRecord?.history || []), entry],
+    ...(verification ? {verification} : {})};
+  return next;
+}
+
+function edit(current, input, user, others) {
+  authorize(current,input,user);
   if (!input || Object.keys(input).some(k=>!["version","changes","callingCode"].includes(k)))
     fail("仅可修改客户资料。");
-  if (input.version!==version(current)) fail("客户资料已更新，请关闭编辑窗口，重新打开该客户后再修改。",409);
   const changes=input.changes;
   if (!changes || typeof changes!=="object" || Array.isArray(changes)) fail("请检查编辑内容。");
   const next={...current};
@@ -90,11 +143,9 @@ function edit(current, input, user, others) {
   if (next.whatsappReview!==current.whatsappReview && next.whatsapp && !diff.whatsapp)
     diff.whatsapp=[original.whatsapp,updated.whatsapp];
   if (!Object.keys(diff).length) fail("资料没有变化。");
-  next.updatedAt=new Date().toISOString();
-  const entry={at:next.updatedAt, actorId:user.id, actor:user.name || user.username || user.id, changes:diff};
-  // A single conditional write persists the new fields and the private history together.
-  next.profileRecord={original:current.profileRecord?.original || original,
-    history:[...(current.profileRecord?.history || []), entry]};
-  return next;
+  const keepVerification=!Object.hasOwn(changes,"whatsapp") && next.whatsappReview==="manual_verified";
+  if (current.whatsappReview==="manual_verified" && !keepVerification)
+    diff.whatsappReview=["人工已核实",next.whatsapp?"格式正常":"无号码"];
+  return recordEdit(current,next,user,diff,keepVerification && current.profileRecord?.verification);
 }
-module.exports={edit,detail,version};
+module.exports={edit,detail,version,reviewWhatsapp};

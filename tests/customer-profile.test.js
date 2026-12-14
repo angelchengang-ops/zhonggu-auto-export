@@ -38,6 +38,37 @@ test("profile validates edits, does not infer a pending number or change ownersh
   assert.equal(crm.normalizeLead({profileRecord:updated.profileRecord},{},{kind:"website"}).profileRecord,undefined);
 });
 
+test("WhatsApp exception binds an explicit international destination to the original number and review",()=>{
+  const original=sample();
+  const input={action:"verify",version:profile.version(original),number:"+225 89 00 00 00",confirmed:true};
+  const verify=(overrides={},actor=sales,others=[])=>profile.reviewWhatsapp(original,{...input,...overrides},actor,others);
+  for(const number of ["89000000","123","+1 23","+9991234567","+225000@invalid","++22589000000","https://wa.me/abc","+1234567890123456"])
+    assert.throws(()=>verify({number}));
+  for(const bad of [{confirmed:false},{action:"skip"},{version:"stale"},{assignedTo:"other"},{actorId:"spoof"}])
+    assert.throws(()=>verify(bad));
+  assert.throws(()=>verify({}, {...sales,id:"other"}));
+  assert.throws(()=>verify({}, {...sales,role:"supervisor"}));
+  assert.throws(()=>verify({},sales,[{id:"elsewhere",whatsapp:"22589000000"}]));
+  const saved=crm.normalizeLead(verify());
+  assert.equal(saved.whatsapp,"22589000000");
+  assert.equal(saved.rawWhatsapp, original.rawWhatsapp);
+  assert.equal(saved.whatsappReview,"manual_verified");
+  assert.equal(saved.profileRecord.verification.actorId,sales.id);
+  assert.ok(saved.profileRecord.verification.at);
+  assert.equal(assignmentPhone(saved).direct,"+22589000000");
+  assert.equal(crm.normalizeLead({...saved,whatsapp:"12025550100"}).whatsappReview,"pending");
+  assert.equal(crm.normalizeLead(saved,{},{kind:"website"}).whatsapp,"");
+  assert.equal(crm.normalizeLead({...saved,profileRecord:null}).whatsapp,"");
+  assert.equal(profile.detail(saved,sales).profileRecord,undefined);
+  assert.equal(profile.detail(saved,admin).profileRecord.history[0].actorId,sales.id);
+  const revised=crm.normalizeLead(profile.edit(saved,{version:profile.version(saved),changes:{name:"Revised"}},sales,[]));
+  assert.equal(revised.whatsappReview,"manual_verified");
+  const replaced=crm.normalizeLead(profile.edit(revised,{version:profile.version(revised),changes:{whatsapp:"+12025550199"}},sales,[]));
+  assert.equal(replaced.whatsappReview,"format_valid");
+  assert.equal(replaced.profileRecord.verification,undefined);
+  assert.equal(replaced.profileRecord.original.whatsapp,original.rawWhatsapp);
+});
+
 test("profile API retries on conflicts, protects history and returns current contact for CRM and DingTalk",async t=>{
   const session=require("../netlify/functions/admin-session");
   const audit=require("../netlify/lib/crm-audit");
@@ -77,6 +108,38 @@ test("profile API retries on conflicts, protects history and returns current con
   }
   const id=rows[0].id;
   const get=async()=> (await call(id)).inquiry;
+  const initial=(await get()).profileVersion;
+  const review=(body,target=id)=>call(target,"/whatsapp-review",body);
+  const confirm={action:"verify",number:"+225 89 00 00 00",confirmed:true,version:initial};
+  assert.equal((await call(id,"/contact-whatsapp",{})).status,400);
+  assert.equal((await review(confirm,"QA-other")).status,404);
+  assert.equal((await review(confirm,"QA-marked")).status,403);
+  assert.equal((await review(confirm,"QA-click")).status,403);
+  assert.equal((await review({...confirm,confirmed:false})).status,400);
+  assert.equal((await review({...confirm,assignedTo:"other"})).status,400);
+  const verified=await review(confirm);
+  assert.equal(verified.status,200);
+  assert.equal(verified.summary.whatsappReview,"manual_verified");
+  assert.equal(verified.summary.replyChannel,"whatsapp");
+  assert.equal(verified.summary.whatsapp,undefined);
+  assert.equal(verified.inquiry.status,"waiting");
+  assert.equal(verified.inquiry.assignedTo,sales.id);
+  assert.equal((await review(confirm)).status,409);
+  const fresh=await get();
+  assert.equal(fresh.whatsapp,"22589000000");
+  assert.equal(fresh.rawWhatsapp,sample().rawWhatsapp);
+  assert.ok((await call(id,"/contact-whatsapp",{})).url.startsWith("https://wa.me/22589000000?"));
+  assert.equal((await call(id,"/note",{note:"unchanged"})).inquiry.whatsappReview,"manual_verified");
+  actor=admin;
+  const reviewed=await get();
+  assert.equal(reviewed.profileRecord.history[0].actorId,sales.id);
+  const undone=await review({action:"revoke",version:reviewed.profileVersion});
+  assert.equal(undone.inquiry.whatsappReview,"pending");
+  assert.equal(undone.inquiry.whatsapp,"");
+  assert.equal(undone.inquiry.profileRecord.history[1].actorId,admin.id);
+  assert.equal((await call(id,"/contact-whatsapp",{})).status,400);
+  assert.ok(!JSON.stringify(events).includes("22589000000"));
+  actor=sales;
   const version=(await get()).profileVersion;
   const save=(changes,v=version,target=id)=>call(target,"/profile",{version:v,changes});
   assert.equal((await save({name:"X"},version,"QA-other")).status,404);
@@ -111,11 +174,11 @@ test("profile API retries on conflicts, protects history and returns current con
   const second=await save({vehicle:"Revised"},(await get()).profileVersion);
   assert.equal(second.status,200);
   const saved=await get();
-  assert.equal(saved.profileRecord.history.length,2);
+  assert.equal(saved.profileRecord.history.length,4);
   assert.equal(saved.profileRecord.original.whatsapp,sample().rawWhatsapp);
   assert.equal(saved.profileRecord.original.name,"Before");
-  assert.deepEqual(saved.profileRecord.history[0].changes.name,["Before","After"]);
-  assert.equal(saved.profileRecord.history[1].actorId,admin.id);
+  assert.deepEqual(saved.profileRecord.history[2].changes.name,["Before","After"]);
+  assert.equal(saved.profileRecord.history[3].actorId,admin.id);
   assert.equal(saved.raw.name,"Before");
   assert.equal(saved.message,"initial inquiry");
   assert.equal(saved.note,"a later note");

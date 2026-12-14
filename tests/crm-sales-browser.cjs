@@ -94,6 +94,105 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   assert.deepEqual(errors,[]);
   console.log("PASS "+role+" "+width+"px: role scope, dialog bounds, save, conflict, input retention (mock API)");
   await page.close();
+  await checkReview(browser,actor,width);
  }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+async function checkReview(browser,actor,width){
+ const page=await browser.newPage({viewport:{width,height:844}});
+ const errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.addInitScript(()=>{
+   window.destinations=[];
+   window.open=url=>{ window.destinations.push(url);return window.blocked ? null : {opener:null}; };
+ });
+ let lead={id:"QA-review",name:"Review demo",source:"website_form",sourceType:"website",
+   status:"waiting",createdAt:"2026-12-10T10:00:00Z",assignedTo:"fixture-sales",
+   rawWhatsapp:"+225 89 00 00 00",whatsappReview:"pending",whatsapp:"",replyChannel:"",profileVersion:"v1"};
+ let stats=0, reviews=0, contacts=0, denied=false, release;
+ let delay=new Promise(resolve=>{release=resolve;});
+ const row=()=>({id:lead.id,name:lead.name,source:lead.source,assignedTo:lead.assignedTo,
+   whatsappReview:lead.whatsappReview,status:lead.status,replyChannel:lead.replyChannel});
+ const expected="https://wa.me/22589000000?text=fixture";
+ await page.route("**/*",async route=>{
+   const req=route.request(),url=new URL(req.url()),path=url.pathname;
+   const respond=(json,status=200)=>route.fulfill({status,json});
+   if(url.origin!=="http://crm-fixture.invalid")return route.abort();
+   if(path==="/admin/inquiries.html")return route.fulfill({contentType:"text/html; charset=utf-8",body:html});
+   if(path==="/api/admin/me")return respond({user:actor});
+   if(path==="/api/admin/sales-users")return respond({users:[{id:"fixture-sales",role:"sales",active:true,name:"QA"}]});
+   if(path==="/api/admin/whatsapp-clicks")return respond({clicks:[]});
+   if(path==="/api/admin/inquiry-stats"){stats++;return respond({items:[row()],stats:{}});}
+   if(path==="/api/admin/inquiries")return respond({items:[row()],page:1,total:1});
+   if(path.endsWith("/QA-review"))return respond({inquiry:lead});
+   if(path.endsWith("/whatsapp-review")){
+     const body=req.postDataJSON();
+     reviews++;
+     if(body.version!==lead.profileVersion)return respond({message:"stale"},409);
+     if(body.action==="verify"){
+       if(body.confirmed!==true || body.number!==lead.rawWhatsapp)return respond({message:"invalid"},400);
+       lead={...lead,whatsapp:"22589000000",whatsappReview:"manual_verified",profileVersion:"v2",replyChannel:"whatsapp"};
+     }else if(body.action==="revoke"){
+       lead={...lead,whatsapp:"",whatsappReview:"pending",profileVersion:"v3",replyChannel:""};
+     }
+     return respond({inquiry:lead,summary:row()});
+   }
+   if(path.endsWith("/contact-whatsapp")){
+     contacts++;await delay;
+     if(denied)return respond({message:"fixture denied"},403);
+     return respond({inquiry:lead,summary:row(),url:expected});
+   }
+   return respond({});
+ });
+ try{
+   page.setDefaultTimeout(6000);
+   await page.goto("http://crm-fixture.invalid/admin/inquiries.html");
+   const open=page.locator('#rows [data-action="contact"]');
+   const review=page.locator('[data-detail-action="review-wa"]');
+   await page.getByText("Review demo",{exact:true}).click();
+   await review.waitFor();
+   assert.equal(await open.count(),0);
+   assert.ok(!(await page.locator("#rows").innerText()).includes("无客户 WhatsApp"));
+   await review.click();
+   const dialog=page.locator("#reviewDialog");
+   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+   await page.locator("#cancelReview").click();
+   assert.equal(reviews,0);
+   await review.click();
+   await page.locator("#saveReview").click();
+   assert.equal(reviews,0);
+   await page.locator("#reviewConfirmed").check();
+   await page.locator("#saveReview").click();
+   await open.waitFor();
+   assert.equal(reviews,1);
+   assert.equal(await open.innerText(),"联系客户");
+   assert.match(await page.locator("#rows").innerText(),/人工已核实/);
+   const initialStats=stats;
+   await open.click();
+   assert.ok(await open.isDisabled());
+   assert.deepEqual(await page.evaluate(()=>window.destinations),[]);
+   release();
+   await page.waitForFunction(()=>window.destinations.length===1);
+   assert.deepEqual(await page.evaluate(()=>window.destinations),[expected]);
+   assert.equal(stats,initialStats);
+   await page.evaluate(()=>{window.blocked=true;});
+   await page.locator('[data-detail-action="contact"]').click();
+   await page.locator("#contactFallback").waitFor();
+   assert.equal(await page.locator("#directContact").getAttribute("href"),expected);
+   await page.locator("#closeContact").click();
+   denied=true;
+   await open.click();
+   await page.getByText(/fixture denied/).waitFor();
+   assert.equal(contacts,3);
+   assert.deepEqual(await page.evaluate(()=>window.destinations),[expected,expected]);
+   assert.ok(await open.isEnabled());
+   await review.click();
+   await page.locator("#saveReview").click();
+   await dialog.waitFor({state:"hidden"});
+   assert.equal(reviews,2);
+   assert.equal(await open.count(),0);
+   assert.match(await page.locator("#rows").innerText(),/号码待核实/);
+   assert.deepEqual(errors,[]);
+   console.log("PASS review and contact "+actor.role+" "+width+"px: no blank window, delayed, blocked, denied and revoke");
+ }finally{release();await page.close();}
+}

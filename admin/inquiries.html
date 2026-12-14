@@ -27,6 +27,17 @@
     .profile-history summary{cursor:pointer;font-weight:bold;color:#153f75;padding:6px 0}
     #profileDialog input:focus,#profileDialog select:focus{scroll-margin-bottom:100px}
     @media(max-width:640px){#profileDialog .dialog-grid{grid-template-columns:minmax(0,1fr)}#profileDialog input,#profileDialog select{font-size:16px}#profileDialog .btn{flex:1;min-height:44px}}
+    #reviewDialog,#contactFallback{width:min(460px,calc(100% - 28px));overflow-wrap:anywhere}
+    #reviewDialog h2,#contactFallback h2{margin:0 0 10px;font-size:19px}
+    #reviewDialog p,#contactFallback p{font-size:14px;line-height:1.6;margin-bottom:12px}
+    #reviewCustomer{color:#172033;font-weight:600;white-space:pre-line}
+    #reviewNumber{width:100%;min-width:0;min-height:44px;box-sizing:border-box;font-size:16px}
+    #reviewField{min-width:0;grid-template-columns:minmax(0,1fr)}
+    #reviewAck{display:flex;align-items:flex-start;gap:9px;margin:14px 0;font-size:14px;line-height:1.55;cursor:pointer}
+    #reviewAck input{width:18px;height:18px;min-height:0;flex:none;margin:2px 0 0;accent-color:#153f75}
+    #reviewDialog [hidden]{display:none}
+    #reviewDialog .btn,#contactFallback .btn{min-height:42px}
+    #reviewError{color:#b42318}
   </style>
 </head>
 <body>
@@ -41,6 +52,31 @@
   <dialog id="assignDialog"><form method="dialog" class="dialog-body"><h2 id="assignTitle" style="margin:0 0 12px;font-size:20px">分配客户</h2><p id="assignCurrent" style="margin-bottom:12px"></p><label class="field"><span>选择新负责人</span><select id="assignSelect"></select></label><div class="dialog-actions"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" id="confirmAssign" value="default">确认分配</button></div></form></dialog>
   <dialog id="noteDialog"><form method="dialog" class="dialog-body"><h2 style="margin:0 0 12px;font-size:20px">添加跟进记录</h2><textarea id="noteInput" placeholder="填写跟进记录、报价情况或客户偏好"></textarea><div class="dialog-actions"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" id="saveNote" value="default">保存</button></div></form></dialog>
   <dialog id="manualDialog"><form method="dialog" class="dialog-body" id="manualForm"><h2 style="margin:0 0 12px;font-size:20px">新增线索</h2><div class="dialog-grid"><label class="field"><span>姓名</span><input name="name"></label><label class="field"><span>国家</span><input name="country"></label><label class="field"><span>WhatsApp 手机号</span><input type="tel" name="whatsapp" placeholder="+国家区号和号码"></label><label class="field"><span>WhatsApp 账号</span><input name="whatsappUsername" placeholder="@用户名" autocapitalize="none" spellcheck="false"></label><label class="field"><span>Email</span><input type="email" name="email" placeholder="your@email.com"></label><label class="field"><span>车型</span><input name="interestedModel"></label><label class="field"><span>数量</span><input name="quantity"></label><label class="field"><span>FOB/CIF</span><select name="quoteType"><option>&#26410;&#30830;&#35748;</option><option>FOB</option><option>CIF</option></select></label><label class="field"><span>目的港</span><input name="destinationPort"></label><label class="field"><span>来源类型</span><select name="sourceDetail"><option value="manual">手动录入</option><option value="whatsapp_customer">WhatsApp 客户</option><option value="phone">电话客户</option><option value="exhibition">展会客户</option><option value="referral">老客户转介绍</option><option value="email_reply">开发信回复</option><option value="other">其他</option></select></label><label class="field"><span>负责人</span><select name="assignedTo" id="manualAssigned"></select></label><label class="field" style="grid-column:1 / -1"><span>留言</span><textarea name="message"></textarea></label></div><p id="manualFeedback" role="alert" style="color:#b42318;overflow-wrap:anywhere;margin-top:8px" hidden></p><div class="dialog-actions"><button class="btn" id="cancelManual" type="button">取消</button><button class="btn btn-primary" id="saveManual" type="button">保存</button></div></form></dialog>
+  <dialog id="reviewDialog" aria-labelledby="reviewTitle">
+    <form class="dialog-body" id="reviewForm" autocomplete="off">
+      <h2 id="reviewTitle">核实 WhatsApp 号码</h2>
+      <p id="reviewCustomer"></p>
+      <p id="reviewReason"></p>
+      <label class="field" id="reviewField"><span>已实际沟通的完整国际号码</span>
+        <input name="number" id="reviewNumber" dir="ltr" type="tel" maxlength="40" required placeholder="+国家区号和号码">
+      </label>
+      <label id="reviewAck"><input type="checkbox" id="reviewConfirmed" required><span>我已核对原聊天，确认这个号码能联系到该客户。</span></label>
+      <p id="reviewError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="cancelReview">取消</button>
+        <button type="submit" class="btn btn-primary" id="saveReview">确认核实</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="contactFallback" aria-labelledby="contactFallbackTitle">
+    <div class="dialog-body">
+      <h2 id="contactFallbackTitle">浏览器未打开 WhatsApp</h2>
+      <p>请点击下方链接继续。系统不会自动发送消息。</p>
+      <div class="dialog-actions"><button type="button" id="closeContact" class="btn">取消</button>
+        <a class="btn btn-green" id="directContact" target="_blank" rel="noopener noreferrer">打开 WhatsApp</a>
+      </div>
+    </div>
+  </dialog>
   <dialog id="profileDialog" aria-labelledby="profileTitle">
     <form class="dialog-body" id="profileForm" autocomplete="off">
       <h2 id="profileTitle">编辑客户信息</h2>
@@ -308,7 +344,50 @@
       renderRows();renderDetail();
     }
     async function patchInquiry(id, patch, action=""){ const suffix=action?`/${action}`:""; const data=await apiJson(`/api/admin/inquiries/${encodeURIComponent(id)}${suffix}`,{method:action?"POST":"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)}); const idx=state.inquiries.findIndex(i=>i.id===id); if(idx>=0) { const row=state.inquiries[idx]; state.inquiries[idx]={...row,status:data.inquiry.status,assignedTo:data.inquiry.assignedTo,assignedName:data.inquiry.assignedName}; } detail=data.inquiry; state.selectedId=data.inquiry.id; renderRows(); renderDetail(); if (!inquiryId) await loadStats(); return {...data.inquiry,notification:data.notification}; }
-    async function contactCustomer(id){ const current=detail?.id===id?detail:state.inquiries.find(item=>item.id===id); const channel=current?.whatsappReview==="pending" ? (current.contactChannel || (current.whatsappUsername?"whatsapp":current.email?"email":"")) : current?.replyChannel || (current?.whatsapp || current?.whatsappUsername ? "whatsapp":"email"); if(!channel)throw new Error("号码待核实，暂无其他可用联系方式"); const popup=inquiryId ? null : window.open("about:blank","_blank"); try{ const data=await apiJson(`/api/admin/inquiries/${encodeURIComponent(id)}/contact-${channel}`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const idx=state.inquiries.findIndex(i=>i.id===id); if(idx>=0) { const row=state.inquiries[idx]; state.inquiries[idx]={...row,status:data.inquiry.status,assignedTo:data.inquiry.assignedTo,assignedName:data.inquiry.assignedName}; } detail=data.inquiry; state.selectedId=data.inquiry.id; renderRows(); renderDetail(); if(inquiryId){ window.location.assign(data.url); return data; } await loadStats(); if(popup) popup.location.href=data.url; else window.open(data.url,"_blank","noopener"); toast("已打开回复草稿；尚未确认发送。"); return data; }catch(err){ if(popup) popup.close(); throw err; } }
+    let contactBusy=false;
+    $("closeContact").onclick=()=> $("contactFallback").close();
+    $("directContact").onclick=()=> $("contactFallback").close();
+    $("contactFallback").addEventListener("close",()=> $("directContact").removeAttribute("href"));
+    function contactChannel(item){
+      if(item?.whatsappReview==="pending")
+        return item.contactChannel || (item.whatsappUsername?"whatsapp":item.email?"email":"");
+      if(item?.whatsappReview==="manual_verified")return "whatsapp";
+      return item?.replyChannel || (item?.whatsapp || item?.whatsappUsername ? "whatsapp":item?.email?"email":"");
+    }
+    async function contactCustomer(id,button){
+      if(contactBusy)return;
+      const current=detail?.id===id?detail:state.inquiries.find(item=>item.id===id);
+      const channel=contactChannel(current);
+      if(!["email","whatsapp"].includes(channel))throw new Error("暂无可用联系方式，请先核实号码。");
+      const label=button.textContent;
+      const selection=state.selectedId;
+      contactBusy=true;
+      button.disabled=true;
+      button.textContent=channel==="email"?"准备邮件…":"正在打开…";
+      try {
+        const data=await apiJson("/api/admin/inquiries/"+encodeURIComponent(id)+"/contact-"+channel,
+          {method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+        if(data.inquiry?.id!==id || !data.url)throw new Error("未取得有效联系方式，请刷新核对。");
+        if(state.selectedId!==selection)return;
+        const url=new URL(data.url);
+        if(channel==="whatsapp" ? url.origin!=="https://wa.me" : url.protocol!=="mailto:")
+          throw new Error("联系地址异常，请刷新核对。");
+        const idx=state.inquiries.findIndex(i=>i.id===id);
+        if(idx>=0 && data.summary)state.inquiries[idx]=data.summary;
+        detail=data.inquiry;
+        state.selectedId=id;
+        renderRows();renderDetail();
+        if(inquiryId || channel==="email"){window.location.assign(data.url);return;}
+        let tab;
+        try { tab=window.open(data.url,"_blank"); if(tab)tab.opener=null; } catch {}
+        if(!tab){
+          $("directContact").href=data.url;
+          $("contactFallback").showModal();
+        }
+      }finally{
+        button.disabled=false;button.textContent=label;contactBusy=false;
+      }
+    }
     function notificationText(item, assignee){ if(!item||!assignee)return""; if(getLeadSourceType(item)==="whatsapp_click"||item.status==="whatsapp_lead")return`${assignee.name}，有一个 WhatsApp 点击线索需要确认：\n\n来源页面：${item.pageUrl||"-"}\n车型：${item.interestedModel||"-"}\n市场：${item.market||"-"}\n客户号码：未知\n说明：客户点击了 WhatsApp 按钮，但系统无法确认是否已发送消息。\n\n请留意对应 WhatsApp 咨询，并在后台更新状态。`; return`${assignee.name}，新分配一个客户，请跟进：\n\n客户：${item.name||"-"}\n国家/市场：${item.country||"-"} / ${item.market||"-"}\n车型：${item.interestedModel||"-"}\n数量：${item.quantity||"-"}\n报价类型：${item.quoteType||"-"}\n目的港：${item.destinationPort||"-"}\n回复方式：${item.replyChannel||"whatsapp"}\n联系方式：${item.email||item.whatsapp||item.whatsappUsername||"-"}\n留言：${item.message||"-"}\n来源页面：${item.pageUrl||"-"}\n\n请及时联系客户并在后台更新跟进状态。`; }
     function detailItem(label,value,full=false){return`<div class="detail-item ${full?"full":""}"><small>${esc(label)}</small><div>${esc(value||"-")}</div></div>`;}
     function renderRows(){
@@ -320,11 +399,11 @@
         const customerName=item.name||item.customerName||"\u5ba2\u6237\u672a\u77e5";
         const vehicle=item.vehicle||item.interestedModel||"-";
         const quoteType=item.quoteType||item.fobCif||"Unknown";
-        const link=item.whatsappReview==="pending" ? (item.contactChannel || item.whatsappUsername || item.email) : item.replyChannel || item.email || item.whatsapp;
+        const link=contactChannel(item);
         const assignLabel=hasValidAssignee(item)?"\u6539\u6d3e":"\u5206\u914d\u5ba2\u6237";
         const clickAction=item.converted===true?(item.convertedLeadId?'<button class="btn btn-green" data-action="view-related" data-lead-id="'+esc(item.convertedLeadId)+'">\u67e5\u770b\u5173\u8054\u7ebf\u7d22</button>':'<button class="btn" disabled>\u5df2\u8f6c\u5316</button>'):'<button class="btn" disabled>\u672a\u8f6c\u5316</button>';
-        const actions=isClick?clickAction:(link?'<button class="btn btn-green" data-action="contact" data-id="'+esc(item.id)+'">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>\u65e0\u5ba2\u6237 WhatsApp</button>')+(state.user?.role==="admin"?'<button class="btn" data-action="assign" data-id="'+esc(item.id)+'">'+assignLabel+'</button>':"");
-        return '<tr class="'+(item.id===state.selectedId?"selected":"")+'" data-id="'+esc(item.id)+'"><td>'+esc(fmt(item.createdAt))+'</td><td class="compact">'+esc(customerName)+'</td><td class="compact">'+esc(countryMarketText(item))+'</td><td>'+esc(isClick?"-":(item.whatsappReview==="pending" ? "号码待核实" : item.replyChannel ? "详情中查看" : "-"))+'</td><td class="compact">'+esc(vehicle)+'</td><td>'+esc(isClick?"-":(item.quantity||"-"))+'</td><td>'+esc(isClick?"-":quoteType)+'</td><td class="compact">'+esc(isClick?"-":(item.destinationPort||"-"))+'</td><td>'+esc(item.sourceChannel==="sales_self_entry"?"销售自主录入":sourceText[source]||"\u672a\u77e5\u6765\u6e90")+'</td><td><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></td><td>'+esc(isClick?"\u672a\u5206\u914d":salesNameForItem(item))+'</td><td class="actions">'+actions+'</td></tr>';
+        const actions=isClick?clickAction:(link?'<button class="btn btn-green" data-action="contact" data-id="'+esc(item.id)+'">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>'+(item.whatsappReview==="pending"?"号码待核实":"无客户 WhatsApp")+'</button>')+(state.user?.role==="admin"?'<button class="btn" data-action="assign" data-id="'+esc(item.id)+'">'+assignLabel+'</button>':"");
+        return '<tr class="'+(item.id===state.selectedId?"selected":"")+'" data-id="'+esc(item.id)+'"><td>'+esc(fmt(item.createdAt))+'</td><td class="compact">'+esc(customerName)+'</td><td class="compact">'+esc(countryMarketText(item))+'</td><td>'+esc(isClick?"-":(item.whatsappReview==="pending" ? "号码待核实" : item.whatsappReview==="manual_verified" ? "人工已核实" : item.replyChannel ? "详情中查看" : "-"))+'</td><td class="compact">'+esc(vehicle)+'</td><td>'+esc(isClick?"-":(item.quantity||"-"))+'</td><td>'+esc(isClick?"-":quoteType)+'</td><td class="compact">'+esc(isClick?"-":(item.destinationPort||"-"))+'</td><td>'+esc(item.sourceChannel==="sales_self_entry"?"销售自主录入":sourceText[source]||"\u672a\u77e5\u6765\u6e90")+'</td><td><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></td><td>'+esc(isClick?"\u672a\u5206\u914d":salesNameForItem(item))+'</td><td class="actions">'+actions+'</td></tr>';
       }).join("");
       $("rows").innerHTML=rows;
       $("empty").textContent=tabEmptyText();
@@ -345,13 +424,74 @@
       return !!item?.profileVersion && !item.is_test && getLeadSourceType(item)!=="whatsapp_click" &&
         (state.user?.role==="admin" || (state.user?.role==="sales" && !!state.user.id && state.user.id===item.assignedTo));
     }
+    const reviewDialog=$("reviewDialog");
+    let reviewTarget=null;
+    function reviewWhatsapp(item){
+      if(!mayEditProfile(item) || !item.rawWhatsapp || !["pending","manual_verified"].includes(item.whatsappReview))return;
+      const revoke=item.whatsappReview==="manual_verified";
+      reviewTarget={id:item.id,version:item.profileVersion,revoke};
+      $("reviewForm").reset();
+      $("reviewTitle").textContent=revoke?"撤销 WhatsApp 核实":"核实 WhatsApp 号码";
+      $("reviewCustomer").textContent=(item.name||"未填写姓名")+"\n原号码："+item.rawWhatsapp;
+      $("reviewReason").textContent=revoke?"撤销后，+"+item.whatsapp+" 将停用，原号码恢复待核实。":
+        "请以实际聊天中的号码为准，不要猜测或补位。核实后将用下方号码打开 WhatsApp，并记录核实人和时间。";
+      $("reviewField").hidden=$("reviewAck").hidden=revoke;
+      $("reviewNumber").disabled=$("reviewConfirmed").disabled=revoke;
+      $("reviewNumber").value=revoke?"":item.rawWhatsapp;
+      $("reviewConfirmed").checked=false;
+      $("reviewError").hidden=true;
+      $("saveReview").textContent=revoke?"确认撤销":"确认核实";
+      reviewDialog.showModal();
+    }
+    $("reviewNumber").addEventListener("input",()=>{$("reviewConfirmed").checked=false;});
+    $("cancelReview").onclick=()=>reviewDialog.close();
+    reviewDialog.addEventListener("cancel",e=>{if($("saveReview").disabled)e.preventDefault();});
+    reviewDialog.addEventListener("close",()=>{
+      if(!reviewDialog.open){reviewTarget=null;$("reviewForm").reset();$("reviewCustomer").textContent="";$("reviewReason").textContent="";}
+    });
+    $("reviewForm").addEventListener("submit",async e=>{
+      e.preventDefault();
+      const target=reviewTarget, button=$("saveReview"), error=$("reviewError");
+      if(!target || button.disabled)return;
+      const payload={version:target.version,action:target.revoke?"revoke":"verify"};
+      if(!target.revoke){
+        payload.number=$("reviewNumber").value.trim();
+        payload.confirmed=$("reviewConfirmed").checked;
+        if(!payload.confirmed || !payload.number)return;
+      }
+      const label=button.textContent;
+      error.hidden=true;
+      button.disabled=$("cancelReview").disabled=true;
+      $("reviewNumber").readOnly=true;
+      $("reviewConfirmed").disabled=true;
+      button.textContent="保存中…";
+      try{
+        const result=await apiJson("/api/admin/inquiries/"+encodeURIComponent(target.id)+"/whatsapp-review",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+        });
+        if(result.inquiry?.id!==target.id || result.summary?.id!==target.id)throw new Error("请刷新客户资料核对保存结果。");
+        const index=state.inquiries.findIndex(row=>row.id===target.id);
+        if(index>=0)state.inquiries[index]=result.summary;
+        if(state.selectedId===target.id)detail=result.inquiry;
+        reviewDialog.close();renderRows();renderDetail();
+        toast(result.auditDelayed?"已保存核实记录，操作日志同步失败。":target.revoke?"号码已恢复待核实。":"已核实，可点击「联系客户」。",!!result.auditDelayed);
+      }catch(err){
+        error.textContent=err.message || "未确认保存结果，请刷新核对。";
+        error.hidden=false;
+      }finally{
+        button.disabled=$("cancelReview").disabled=false;
+        $("reviewNumber").readOnly=false;
+        $("reviewConfirmed").disabled=target.revoke;
+        button.textContent=label;
+      }
+    });
     function profileHistory(item){
       const record=item.profileRecord;
       if (state.user?.role!=="admin" || !record?.history?.length) return "";
       const original=Object.entries(profileLabels).map(([key,label])=>detailItem(label,record.original[key])).join("");
       const history=record.history.slice().reverse().map(entry=>{
         const changes=Object.entries(entry.changes).map(([key,[before,after]])=>
-          "<div>"+esc(profileLabels[key]||key)+"　<bdi>"+esc(before||"空")+"</bdi> → <bdi>"+esc(after||"空")+"</bdi></div>").join("");
+          "<div>"+esc(key==="whatsappReview"?"号码核实":profileLabels[key]||key)+"　<bdi>"+esc(before||"空")+"</bdi> → <bdi>"+esc(after||"空")+"</bdi></div>").join("");
         return '<div class="note"><strong>'+esc(fmt(entry.at))+"　"+esc(entry.actor)+"</strong>"+changes+"</div>";
       }).join("");
       return '<div class="profile-history"><details><summary>原始资料（首次编辑前）</summary><div class="detail-grid">'+original+
@@ -374,7 +514,7 @@
       if(item.quoteType && !Array.from(quote.options).some(o=>o.value===item.quoteType))
         quote.add(new Option(item.quoteType==="Unknown"?"未确认":item.quoteType,item.quoteType));
       for(const key of Object.keys(profileLabels)){
-        const value=key==="whatsapp" ? item.rawWhatsapp || item.whatsapp : item[key];
+        const value=key==="whatsapp" ? (item.whatsappReview==="manual_verified"?"+"+item.whatsapp:item.rawWhatsapp || item.whatsapp) : item[key];
         controls.namedItem(key).value=value || (key==="quoteType"?"未确认":"");
       }
       editingProfile={id:item.id,version:item.profileVersion,initial:Object.fromEntries(new FormData(profileForm))};
@@ -441,16 +581,24 @@
       const customerName=item.name||item.customerName||"\u5ba2\u6237\u672a\u77e5";
       const vehicle=item.vehicle||item.interestedModel||"-";
       const noteHtml=notes(item).length?notes(item).map(n=>'<div class="note"><strong>'+esc(fmt(n.createdAt))+" "+esc(n.authorName||"")+'</strong><br>'+esc(n.text||"")+'</div>').join(""):'<p>\u6682\u65e0\u8ddf\u8fdb\u8bb0\u5f55\u3002</p>';
+      const pending=item.whatsappReview==="pending", verified=item.whatsappReview==="manual_verified";
+      const reviewButton=mayEditProfile(item) && item.rawWhatsapp && (pending || verified)
+        ? '<button class="btn '+(pending?'btn-primary':'')+'" data-detail-action="review-wa">'+(verified?"撤销人工核实":"确认 WhatsApp 可用")+'</button>' : "";
       const waBtn=item.whatsappReview==="pending" ? '<button class="btn" data-detail-action="copy-raw-wa">复制待核实原号码</button>'+((item.whatsappUsername||item.email)?'<button class="btn btn-green" data-detail-action="contact">通过其他联系方式联系</button>':"") : item.whatsappUsername&&!item.whatsapp&&item.replyChannel!=="email"?'<button class="btn btn-green" data-detail-action="contact">打开客户 WhatsApp</button><button class="btn" data-detail-action="copy-username">复制账号</button>':item.email&&!item.whatsapp?'<button class="btn btn-green" data-detail-action="contact">邮件回复</button>':item.whatsapp?'<button class="btn" data-detail-action="copy-wa">\u590d\u5236 WhatsApp</button><button class="btn btn-green" data-detail-action="contact">\u8054\u7cfb\u5ba2\u6237</button>':'<button class="btn" disabled>\u65e0\u5ba2\u6237 WhatsApp</button>';
       const assignment=canAssign?'<button class="btn" data-detail-action="assign">'+(hasValidAssignee(item)?"\u6539\u6d3e":"\u5206\u914d\u5ba2\u6237")+'</button>':"";
       const classifyButton=state.user?.canClassifyTests ? '<button class="btn" data-detail-action="mark-test">标记为测试</button>' : "";
       const adminDetailActions=canAssign?'<button class="btn" data-detail-action="copy-url">\u590d\u5236\u6765\u6e90\u9875\u9762</button><button class="btn" data-detail-action="copy-notice">\u590d\u5236\u901a\u77e5\u4e1a\u52a1\u5458\u6587\u6848</button>':"";
       const clickFields=(isWhatsappButtonEntry(item)||item.leadSessionId||item.hasRelatedWhatsappClick) ? detailItem("\u70b9\u51fb\u6765\u6e90",item.hasRelatedWhatsappClick?"\u662f":"\u5426")+detailItem("leadSessionId",item.leadSessionId)+detailItem("\u9996\u6b21\u70b9\u51fb\u65f6\u95f4",fmt(item.firstClickAt))+detailItem("\u6700\u8fd1\u70b9\u51fb\u65f6\u95f4",fmt(item.lastClickAt))+detailItem("\u63d0\u4ea4\u524d\u70b9\u51fb\u6b21\u6570",item.clickCountBeforeSubmit)+detailItem("\u5173\u8054\u70b9\u51fb\u8bb0\u5f55\u6570",Array.isArray(item.relatedClickIds)?item.relatedClickIds.length:0) : "";
       const duplicateFields=Number(item.duplicateSubmitCount||0)>0 ? detailItem("\u91cd\u590d\u63d0\u4ea4\u6b21\u6570",item.duplicateSubmitCount)+detailItem("\u6700\u8fd1\u91cd\u590d\u63d0\u4ea4\u65f6\u95f4",fmt(item.lastDuplicateSubmitAt)) : "";
-      const fields=(item.whatsappReview==="pending"?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):"")+detailItem("回复渠道",item.replyChannel|| (item.whatsapp?"whatsapp":"email"))+detailItem("语言",item.language)+detailItem("\u5ba2\u6237\u59d3\u540d",customerName)+detailItem("回复联系方式",(item.replyChannel === "email" ? item.email : item.rawWhatsapp||item.whatsapp||item.whatsappUsername||item.email)||"-")+detailItem("\u56fd\u5bb6\u533a\u53f7",item.countryCode)+detailItem("\u672c\u5730\u53f7\u7801",item.whatsappLocal)+detailItem("\u539f\u59cb WhatsApp",item.rawWhatsapp)+detailItem("\u89c4\u8303 WhatsApp",item.whatsapp)+detailItem("WhatsApp 账号",item.whatsappUsername)+detailItem("Email",item.email)+detailItem("\u56fd\u5bb6",item.country||"-")+detailItem("\u5e02\u573a",item.market||"Other")+detailItem("\u8f66\u578b",vehicle)+detailItem("\u6570\u91cf",item.quantity||"-")+detailItem("FOB/CIF",item.quoteType||item.fobCif||"Unknown")+detailItem("\u76ee\u7684\u6e2f",item.destinationPort||"-")+detailItem("\u6765\u6e90\u7c7b\u578b",sourceLabel)+detailItem("\u6765\u6e90\u5165\u53e3",entryLabel)+detailItem("\u6765\u6e90\u7ec6\u5206",sourceSubType)+detailItem("\u63d0\u4ea4\u65f6\u95f4",fmt(item.createdAt))+detailItem("\u5f53\u524d\u72b6\u6001",displayStatus(item))+detailItem("\u63d0\u4ea4\u6765\u6e90",item.createdFrom)+detailItem("\u6765\u6e90\u6309\u94ae",item.sourceButton)+detailItem("\u6765\u6e90\u9875\u9762",item.sourcePage||item.pageUrl,true)+detailItem("\u6765\u6e90 URL",item.sourceUrl||item.pageUrl,true)+clickFields+duplicateFields+detailItem("\u7559\u8a00",item.message,true);
+      const channel=contactChannel(item);
+      const contactValue=channel==="email"?item.email:verified?"+"+item.whatsapp:pending?item.whatsappUsername:item.rawWhatsapp||item.whatsapp||item.whatsappUsername;
+      const fields=(pending?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):verified?detailItem("号码校验","人工已核实",true):"")
+        +detailItem("回复渠道",channel || (pending?"号码待核实":"-"))+detailItem("语言",item.language)+detailItem("客户姓名",customerName)
+        +detailItem("回复联系方式",contactValue||"-")+(verified?"":detailItem("国家区号",item.countryCode)+detailItem("本地号码",item.whatsappLocal))
+        +detailItem("原始 WhatsApp",item.rawWhatsapp)+detailItem(verified?"核实后的 WhatsApp":"规范 WhatsApp",verified?"+"+item.whatsapp:item.whatsapp)+detailItem("WhatsApp 账号",item.whatsappUsername)+detailItem("Email",item.email)+detailItem("\u56fd\u5bb6",item.country||"-")+detailItem("\u5e02\u573a",item.market||"Other")+detailItem("\u8f66\u578b",vehicle)+detailItem("\u6570\u91cf",item.quantity||"-")+detailItem("FOB/CIF",item.quoteType||item.fobCif||"Unknown")+detailItem("\u76ee\u7684\u6e2f",item.destinationPort||"-")+detailItem("\u6765\u6e90\u7c7b\u578b",sourceLabel)+detailItem("\u6765\u6e90\u5165\u53e3",entryLabel)+detailItem("\u6765\u6e90\u7ec6\u5206",sourceSubType)+detailItem("\u63d0\u4ea4\u65f6\u95f4",fmt(item.createdAt))+detailItem("\u5f53\u524d\u72b6\u6001",displayStatus(item))+detailItem("\u63d0\u4ea4\u6765\u6e90",item.createdFrom)+detailItem("\u6765\u6e90\u6309\u94ae",item.sourceButton)+detailItem("\u6765\u6e90\u9875\u9762",item.sourcePage||item.pageUrl,true)+detailItem("\u6765\u6e90 URL",item.sourceUrl||item.pageUrl,true)+clickFields+duplicateFields+detailItem("\u7559\u8a00",item.message,true);
       let primary = "";
       if (inquiryId) {
-        const byEmail = item.replyChannel === "email" || (!item.whatsapp && !item.whatsappUsername && !!item.email);
+        const byEmail = channel==="email";
         const contact = (byEmail ? item.email : item.whatsapp || item.whatsappUsername)
           ? '<button class="btn btn-green" data-detail-action="contact">'+(byEmail ? "发邮件" : "打开客户 WhatsApp")+'</button>' : "";
         const quickSales = canAssign && !item.assignedTo
@@ -459,7 +607,7 @@
         const choose = canAssign ? '<button class="btn" data-detail-action="assign">'+(item.assignedTo ? "改派销售" : quick ? "选择其他销售" : "分配给销售")+'</button>' : "";
         primary = '<p>'+esc([item.country, vehicle].filter(Boolean).join(" · "))+'</p><p>当前负责人：'+esc(item.assignedTo ? salesForItem(item)?.name || item.assignedTo : "未分配")+'</p><div class="inquiry-primary">'+quick+contact+choose+'</div>';
       }
-      $("detailPanel").innerHTML='<h2>'+esc(customerName)+'</h2>'+primary+'<p><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></p><div class="detail-grid">'+fields+detailItem("\u5f53\u524d\u8d1f\u8d23\u4eba",salesNameForItem(item))+detailItem("\u6700\u540e\u8ddf\u8fdb\u65f6\u95f4",fmt(item.lastFollowUpAt))+detailItem("\u5907\u6ce8",latestNote(item)?.text||item.note,true)+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+editButton+(inquiryId ? '' : waBtn+assignment)+'<button class="btn" data-detail-action="status" data-status="contacted">\u6807\u8bb0\u5df2\u8054\u7cfb</button><button class="btn" data-detail-action="status" data-status="quoted">\u6807\u8bb0\u5df2\u62a5\u4ef7</button><button class="btn" data-detail-action="status" data-status="waiting">\u6807\u8bb0\u7b49\u5f85\u56de\u590d</button><button class="btn" data-detail-action="status" data-status="won">\u6807\u8bb0\u6210\u4ea4</button><button class="btn" data-detail-action="status" data-status="lost">\u6807\u8bb0\u5931\u6548</button><button class="btn" data-detail-action="status" data-status="closed">\u6807\u8bb0\u5df2\u5173\u95ed</button><button class="btn" data-detail-action="note">\u7f16\u8f91\u5907\u6ce8</button>'+adminDetailActions+classifyButton+'</div><h3>\u8ddf\u8fdb\u8bb0\u5f55</h3><div class="notes">'+noteHtml+'</div>'+profileHistory(item);
+      $("detailPanel").innerHTML='<h2>'+esc(customerName)+'</h2>'+primary+'<p><span class="badge badge-'+esc(displayStatusClass(item))+'">'+esc(displayStatus(item))+'</span></p><div class="detail-grid">'+fields+detailItem("\u5f53\u524d\u8d1f\u8d23\u4eba",salesNameForItem(item))+detailItem("\u6700\u540e\u8ddf\u8fdb\u65f6\u95f4",fmt(item.lastFollowUpAt))+detailItem("\u5907\u6ce8",latestNote(item)?.text||item.note,true)+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+editButton+reviewButton+(inquiryId ? '' : waBtn+assignment)+'<button class="btn" data-detail-action="status" data-status="contacted">\u6807\u8bb0\u5df2\u8054\u7cfb</button><button class="btn" data-detail-action="status" data-status="quoted">\u6807\u8bb0\u5df2\u62a5\u4ef7</button><button class="btn" data-detail-action="status" data-status="waiting">\u6807\u8bb0\u7b49\u5f85\u56de\u590d</button><button class="btn" data-detail-action="status" data-status="won">\u6807\u8bb0\u6210\u4ea4</button><button class="btn" data-detail-action="status" data-status="lost">\u6807\u8bb0\u5931\u6548</button><button class="btn" data-detail-action="status" data-status="closed">\u6807\u8bb0\u5df2\u5173\u95ed</button><button class="btn" data-detail-action="note">\u7f16\u8f91\u5907\u6ce8</button>'+adminDetailActions+classifyButton+'</div><h3>\u8ddf\u8fdb\u8bb0\u5f55</h3><div class="notes">'+noteHtml+'</div>'+profileHistory(item);
     }
         function openAssignDialog(id){ const item=state.inquiries.find(i=>i.id===id)||selected(); if(!item)return; state.assigningId=item.id; $("assignTitle").textContent=item.assignedTo?"改派客户":"分配客户"; $("assignCurrent").textContent=`当前负责人：${salesName(item.assignedTo)}`; $("assignSelect").value=item.assignedTo||""; $("confirmAssign").textContent=item.assignedTo?"确认改派":"确认分配"; $("assignDialog").showModal(); }
     async function openRelatedLead(leadId){
@@ -509,8 +657,9 @@
       finally{button.disabled=false; $("cancelManual").disabled=false;}
     });
     $("confirmAssign").addEventListener("click",async e=>{e.preventDefault();await confirmAssign().catch(err=>toast(`分配失败：${err.message}`,true));});
-    $("rows").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(b){e.stopPropagation();try{if(b.dataset.action==="contact")await contactCustomer(b.dataset.id);if(b.dataset.action==="assign")openAssignDialog(b.dataset.id);if(b.dataset.action==="view-related")await openRelatedLead(b.dataset.leadId);}catch(err){toast(`操作失败：${err.message}`,true);}return;}const row=e.target.closest("tr[data-id]");if(row){try {await openInquiry(row.dataset.id)} catch(err){toast(err.message,true)}}});
+    $("rows").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(b){e.stopPropagation();try{if(b.dataset.action==="contact")await contactCustomer(b.dataset.id,b);if(b.dataset.action==="assign")openAssignDialog(b.dataset.id);if(b.dataset.action==="view-related")await openRelatedLead(b.dataset.leadId);}catch(err){toast(`操作失败：${err.message}`,true);}return;}const row=e.target.closest("tr[data-id]");if(row){try {await openInquiry(row.dataset.id)} catch(err){toast(err.message,true)}}});
     $("detailPanel").addEventListener("click",async e=>{const item=selected();if(!item)return;const b=e.target.closest("button[data-detail-action]");if(!b)return;try{const a=b.dataset.detailAction;
+      if(a==="review-wa"){reviewWhatsapp(item);return;}
       if(a==="edit-profile"){ editCustomer(item); return; }
       if(a==="quick-assign"){
         if (state.assigningQuick || item.assignedTo || state.user.role!=="admin") return;
@@ -537,7 +686,7 @@
       }
       if(a==="copy-raw-wa") await copyText(item.rawWhatsapp,"原号码已复制，请核实后使用。");
       if(a==="copy-username") await copyText(item.whatsappUsername,"WhatsApp 账号已复制。");
-      if(a==="copy-wa"){if(!item.whatsapp){toast("该线索暂无客户 WhatsApp。",true);return;}if(await copyText(item.whatsapp,`已复制 WhatsApp：${item.whatsapp}`)){b.textContent="已复制 ✓";setTimeout(()=>b.textContent="复制 WhatsApp",2000);}}if(a==="assign")openAssignDialog(item.id);if(a==="view-related")await openRelatedLead(b.dataset.leadId);if(a==="contact")await contactCustomer(item.id);if(a==="status"){await patchInquiry(item.id,{status:b.dataset.status},"status");toast("状态已更新。");}if(a==="note"){state.editingId=item.id;$("noteInput").value="";$("noteDialog").showModal();}if(a==="copy-url")await copyText(item.pageUrl||"","来源页面已复制。");if(a==="copy-notice"){const assignee=sales(item.assignedTo);if(!assignee){toast("请先分配负责人。",true);return;}await copyText(notificationText(item,assignee),"通知文案已复制。");}}catch(err){toast(`操作失败：${err.message}`,true);}});
+      if(a==="copy-wa"){if(!item.whatsapp){toast("该线索暂无客户 WhatsApp。",true);return;}if(await copyText(item.whatsapp,`已复制 WhatsApp：${item.whatsapp}`)){b.textContent="已复制 ✓";setTimeout(()=>b.textContent="复制 WhatsApp",2000);}}if(a==="assign")openAssignDialog(item.id);if(a==="view-related")await openRelatedLead(b.dataset.leadId);if(a==="contact")await contactCustomer(item.id,b);if(a==="status"){await patchInquiry(item.id,{status:b.dataset.status},"status");toast("状态已更新。");}if(a==="note"){state.editingId=item.id;$("noteInput").value="";$("noteDialog").showModal();}if(a==="copy-url")await copyText(item.pageUrl||"","来源页面已复制。");if(a==="copy-notice"){const assignee=sales(item.assignedTo);if(!assignee){toast("请先分配负责人。",true);return;}await copyText(notificationText(item,assignee),"通知文案已复制。");}}catch(err){toast(`操作失败：${err.message}`,true);}});
     $("saveNote").addEventListener("click",async e=>{e.preventDefault();if(!state.editingId)return;try{await patchInquiry(state.editingId,{note:$("noteInput").value},"note");$("noteDialog").close();toast("跟进记录已保存。");}catch(err){toast(`保存失败：${err.message}`,true);}});
     (async()=>{
       try {
