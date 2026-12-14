@@ -42,7 +42,12 @@ exports.handler = async (event) => {
     await afterAssignment(before,after);
     await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});
   }
-  const present = item => require("../lib/customer-profile").detail(item,user);
+  const present = item => {
+    const detail=require("../lib/customer-profile").detail(item,user);
+    delete detail.followup;
+    const follow=require("../lib/followup");
+    return {...detail,...follow.describe(item),followupResults:follow.results,lostReasons:follow.reasons};
+  };
   const path = url.pathname;
   const parts = partsAfterInquiries(path);
 
@@ -97,6 +102,18 @@ exports.handler = async (event) => {
       });
     } catch { auditDelayed=true; }
     return json(200,{ok:true,success:true,inquiry:present(saved),summary:security.summary(saved),auditDelayed});
+  }
+  if(parts.length===2 && parts[1]==="follow-up"){
+    if(event.httpMethod!=="POST")return json(405,{success:false,message:"请使用跟进表单。"});
+    if(!/^application\/json(?:;|$)/i.test(event.headers?.["content-type"]||event.headers?.["Content-Type"]||""))
+      return json(415,{success:false,message:"请从客户详情保存。"});
+    const change=await require("./crm-store").recordFollowup(parts[0],parseBody(event),user);
+    if(!change)return json(404,{success:false,message:"客户已改派或无权查看。"});
+    const {before,after}=change;
+    let auditDelayed=false;
+    try{await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});}
+    catch{auditDelayed=true;}
+    return json(200,{success:true,ok:true,inquiry:present(after),summary:security.summary(after),auditDelayed});
   }
   const salesCreate = user.role === "sales" && event.httpMethod === "POST" && parts.length === 0;
   if (user.role !== "admin" && !salesCreate) {

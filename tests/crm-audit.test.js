@@ -57,7 +57,11 @@ test("inquiry lists, detailed access, contacts, status changes and CSV respect s
   const detail=await call("/"+lead.id);assert.equal(JSON.parse(detail.body).inquiry.email,"test@example.invalid");
   const opened=JSON.parse((await call("/"+lead.id+"/contact-email","POST")).body);
   assert.equal(opened.inquiry.notes.length,0);
-  const status=await call("/"+lead.id+"/status","POST",{status:"quoted"});assert.equal(status.statusCode,200);
+  const shortcut=await call("/"+lead.id+"/status","POST",{status:"quoted"});
+  assert.equal(shortcut.statusCode,400);
+  const status=await handler({path:"/api/admin/inquiries/"+lead.id+"/follow-up",httpMethod:"POST",
+    headers:{cookie,"content-type":"application/json"},body:JSON.stringify({result:"quoted",note:"Quote provided",version:JSON.parse(detail.body).inquiry.followupVersion})});
+  assert.equal(status.statusCode,200);
   const csv=await call("/export.csv","GET",{},session.createSessionCookie().split(";")[0]);assert.equal(csv.statusCode,200);
   const events=await Promise.all((await fixture.list({prefix:"events/"})).blobs.map(b=>fixture.get(b.key)));
   assert.ok(events.some(e=>e.kind==="修改询盘" && e.changes.status[1]==="quoted"));

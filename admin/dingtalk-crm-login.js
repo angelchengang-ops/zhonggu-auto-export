@@ -65,7 +65,7 @@ export async function openCrm(params) {
       }
       throw new Error(data.message || "暂时无法完成钉钉登录。");
     }
-    location.replace("/admin/inquiries.html?inquiry="+encodeURIComponent(data.inquiry));
+    location.replace(data.inquiry==="crm_tasks_due"?"/admin/inquiries.html?due=tasks":"/admin/inquiries.html?inquiry="+encodeURIComponent(data.inquiry));
   } catch (error) {
     if (callback) message.textContent = (error.message || "钉钉验证失败。")+" 请重新打开原卡片。";
     else {

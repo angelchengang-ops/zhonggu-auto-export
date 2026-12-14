@@ -95,6 +95,7 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   console.log("PASS "+role+" "+width+"px: role scope, dialog bounds, save, conflict, input retention (mock API)");
   await page.close();
   await checkReview(browser,actor,width);
+  await checkTasks(browser,actor,width);
  }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
@@ -195,4 +196,79 @@ async function checkReview(browser,actor,width){
    assert.deepEqual(errors,[]);
    console.log("PASS review and contact "+actor.role+" "+width+"px: no blank window, delayed, blocked, denied and revoke");
  }finally{release();await page.close();}
+}
+
+async function checkTasks(browser,actor,width){
+ const page=await browser.newPage({viewport:{width,height:844}});
+ const assert=require("node:assert/strict");
+ const f=require("../netlify/lib/followup");
+ const errors=[];
+ page.on("pageerror",err=>errors.push(err.message));
+ let lead=f.reset({id:"QA-followup",name:"Task fixture",assignedTo:"fixture-sales",country:"Fixture",
+   source:"manual",sourceType:"manual",email:"qa@example.invalid",status:"assigned",notes:[],
+   replyChannel:"email",createdAt:new Date().toISOString()},Date.now()-2*f.DAY);
+ let writes=0,filtered=false,deny=true;
+ await page.route("**/*",async route=>{
+   const req=route.request(),url=new URL(req.url()),path=url.pathname;
+   const respond=(json,status=200)=>route.fulfill({status,json});
+   if(url.origin!=="http://crm-fixture.invalid")return route.abort();
+   if(path==="/admin/inquiries.html")return route.fulfill({contentType:"text/html; charset=utf-8",body:html});
+   if(path==="/api/admin/me")return respond({user:actor});
+   if(path==="/api/admin/sales-users")return respond({users:[{id:"fixture-sales",role:"sales",name:"QA"}]});
+   if(path==="/api/admin/whatsapp-clicks")return respond({clicks:[]});
+   const counts=f.counts([lead]);
+   if(path==="/api/admin/inquiry-stats")return respond({items:[lead],stats:{},taskCounts:counts,tasksByOwner:{"fixture-sales":counts}});
+   if(path==="/api/admin/inquiries"){
+     const key=url.searchParams.get("due");
+     if(key==="overdue")filtered=true;
+     return respond({items:f.select([lead],key),page:1});
+   }
+   if(path.endsWith("/QA-followup"))return respond({inquiry:{...lead,...f.describe(lead),followupResults:f.results,lostReasons:f.reasons}});
+   if(path.endsWith("/follow-up")){
+     writes++;
+     if(deny){deny=false;return respond({message:"fixture retry"},503);}
+     try{
+       lead=f.complete(lead,req.postDataJSON(),actor);
+       return respond({inquiry:{...lead,...f.describe(lead),followupResults:f.results,lostReasons:f.reasons},summary:lead});
+     }catch(e){return respond({message:e.message},400);}
+   }
+   return route.abort();
+ });
+ try{
+   page.setDefaultTimeout(6000);
+   await page.goto("http://crm-fixture.invalid/admin/inquiries.html?due=tasks");
+   const overdue=page.locator('#taskCounts [data-bucket="overdue"]');
+   await overdue.waitFor();
+   assert.match(await overdue.innerText(),/1/);
+   await overdue.click();
+   await page.locator('#rows .task-line').waitFor();
+   await page.waitForFunction(()=>document.querySelector('#taskCounts [data-bucket=overdue]').getAttribute('aria-pressed')==="true");
+   await page.locator('#rows [data-id="QA-followup"] td').nth(1).click();
+   await page.locator('[data-detail-action="follow"]').click();
+   assert.ok(filtered);
+   const dialog=page.locator("#followDialog");
+   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+   await page.locator("#saveFollow").click();
+   assert.equal(writes,0);
+   await page.locator("#followResult").selectOption("lost");
+   await page.locator("#followNote").fill("budget feedback");
+   await page.locator("#saveFollow").click();
+   assert.equal(writes,0);
+   await page.locator("#followResult").selectOption("silent");
+   assert.match(await page.locator("#nextHint").innerText(),/1 天/);
+   await page.locator("#followResult").selectOption("quoted");
+   assert.match(await page.locator("#nextHint").innerText(),/2 天/);
+   await page.locator("#saveFollow").click();
+   await page.getByText("fixture retry",{exact:true}).waitFor();
+   assert.equal(await page.locator("#followNote").inputValue(),"budget feedback");
+   await page.locator("#saveFollow").click();
+   await dialog.waitFor({state:"hidden"});
+   await page.waitForFunction(()=>document.querySelector('#taskCounts [data-bucket=overdue] strong').textContent==="0");
+   await page.locator("#rows tr").waitFor({state:"detached"});
+   assert.equal(writes,2);
+   assert.equal(lead.notes.length,1);
+   assert.equal(lead.status,"quoted");
+   assert.deepEqual(errors,[]);
+   console.log("PASS follow-up "+actor.role+" "+width+"px: filters, required inputs, save retry, updated task counts");
+ }finally{await page.close();}
 }

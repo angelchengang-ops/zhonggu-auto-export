@@ -4,6 +4,7 @@ const work = new Set(["新增询盘","修改询盘","打开邮件草稿","打开
 const visible = (user, entry) => user.role === "admin" || (work.has(entry.kind) && (user.role === "supervisor" || entry.actor.id === user.id)) || (user.role === "sales" && entry.actor.id === user.id && entry.kind === "查看询盘");
 function awaitingFollowUp(item) {
   if (!item.assignedTo || item.is_test || item.sourceType === "whatsapp_click") return false;
+  if (item.followup) return Boolean(require("../lib/followup").task(item)?.first);
   if (["quoted","waiting","won","closed","lost"].includes(item.status)) return false;
   const notes = item.notes || [];
   const channel = n => /^(Opened WhatsApp contact from CRM\.|Opened email reply draft from CRM; sending is not confirmed\.)$/.test(n.text);

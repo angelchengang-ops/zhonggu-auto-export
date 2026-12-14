@@ -68,3 +68,6 @@
 
 [functions."crm-forms-sync"]
   schedule = "*/5 * * * *"
+
+[functions."crm-followup-reminders"]
+  schedule = "*/5 * * * *"

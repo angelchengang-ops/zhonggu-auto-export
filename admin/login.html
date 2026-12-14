@@ -79,7 +79,7 @@
         const ref=new URLSearchParams(location.search).get("assignment");
         const inquiry=new URLSearchParams(location.search).get("inquiry");
         if (inquiry && /^[\w-]{1,128}$/.test(inquiry)) {
-          window.location.replace("/admin/inquiries.html?inquiry="+encodeURIComponent(inquiry));
+          window.location.replace(inquiry==="crm_tasks_due"?"/admin/inquiries.html?due=tasks":"/admin/inquiries.html?inquiry="+encodeURIComponent(inquiry));
           return;
         }
         window.location.href = /^[a-f0-9]{64}$/.test(ref||"") ? "/admin/assigned.html?ref="+ref : "/admin/index.html";

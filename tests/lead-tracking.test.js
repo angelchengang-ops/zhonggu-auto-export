@@ -107,7 +107,14 @@ test('CRM persists attribution through normalize/read/update/retry and emits sta
       const first=JSON.parse((await handler(event)).body);assert.equal(first.stored,true);assert.equal(first.lead.attribution.first_touch.gclid,'LOCAL_NOT_REAL');assert.equal(first.conversion.event,'lead_submit_success');
       const retry=JSON.parse((await handler(event)).body);assert.equal(retry.id,first.id);assert.equal(retry.conversion.transaction_id,first.conversion.transaction_id);assert.equal(retry.results.duplicate,true);
       const item=(await store.readLeads()).items.find(x=>x.id===first.id);assert.equal(item.attribution.first_touch.utm_campaign,'Algeria');assert.deepEqual(store.normalizeLead(item).attribution,item.attribution);
-      const updated=await store.updateLead(first.id,{status:'contacted'},{name:'Local admin fixture'});assert.deepEqual(updated.attribution,item.attribution);
+      const actor={id:'qa-tracking',role:'admin',name:'Local admin fixture'};
+      await assert.rejects(store.updateLead(first.id,{status:'contacted'},actor),{statusCode:400});
+      const assigned=await store.updateLead(first.id,{assignedTo:actor.id},actor);
+      assert.deepEqual(assigned.attribution,item.attribution);
+      const {after:updated}=await store.recordFollowup(first.id,{
+        version:require('../netlify/lib/followup').version(assigned),result:'replied',note:'Local tracking fixture'
+      },actor);
+      assert.equal(updated.status,'contacted');assert.deepEqual(updated.attribution,item.attribution);
       const b=browser();await b.api.success(first,'inquiry_form');await b.api.success(retry,'inquiry_form');assert.equal(successes(b).length,1);
     }
     const click=JSON.parse((await handler({httpMethod:'POST',path:'/api/whatsapp-clicks',headers:{'content-type':'application/json'},body:'{"eventType":"whatsapp_form_open"}'})).body);
