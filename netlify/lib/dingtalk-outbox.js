@@ -103,7 +103,7 @@ function createOutbox(store, transport = ding, now = Date.now, resolveReminder) 
     }
   }
 
-  async function enqueue(lead, assignment) {
+  async function enqueue(lead, assignment, {defer = false} = {}) {
     const phone = assignment && assignmentPhone(lead);
     const identity = assignment ? ["assignment",lead.id,assignment.version] : lead.submissionId
       ? [lead.submissionId, lead.whatsapp, lead.email, lead.replyChannel, lead.name]
@@ -111,7 +111,7 @@ function createOutbox(store, transport = ding, now = Date.now, resolveReminder) 
     const key = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
     const name = "jobs/" + key;
     // Write the index first so an interrupted invocation cannot leave an unindexed job.
-    await store.setJSON("pending/" + key, { createdAt: now() }, { onlyIfNew: true });
+    const pending = { createdAt: now() };
     const job = {
       state: "queued", attempts: 0, due: now(), archiveDelivery: !assignment, ...(assignment && {assignment}), lead: assignment ? {id:lead.id, country:lead.country,vehicle:lead.vehicle, needsCountryCode: Boolean(phone && !phone.direct)} : {
         id: lead.id, name: String(lead.name || "").slice(0, 100), country: String(lead.country || "").slice(0, 80),
@@ -125,8 +125,13 @@ function createOutbox(store, transport = ding, now = Date.now, resolveReminder) 
         } : {})
       }
     };
-    if(assignment) await store.setJSON("assignments/"+key,{leadId:lead.id,...assignment},{onlyIfNew:true});
+    // Both prerequisites must exist before the worker can claim the job.
+    await Promise.all([
+      store.setJSON("pending/" + key, pending, { onlyIfNew:true }),
+      assignment && store.setJSON("assignments/"+key,{leadId:lead.id,...assignment},{onlyIfNew:true})
+    ]);
     const written = await store.setJSON(name, job, { onlyIfNew: true });
+    if (assignment && defer) return {ref:key, created:written.modified};
     await process(key, written.modified && written.etag ? { data: job, etag: written.etag } : undefined);
     return key;
   }

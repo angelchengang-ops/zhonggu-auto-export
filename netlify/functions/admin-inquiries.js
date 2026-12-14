@@ -31,16 +31,20 @@ exports.handler = async (event) => {
 
   const url = new URL(event.rawUrl || `https://zhongguauto.com${event.path || "/api/admin/inquiries"}`);
   const assignment=require("../lib/crm-assignment");
-  let notification=null;
+  let notification=null, defer=false, auditDelayed=false;
   async function afterAssignment(before,after){
     if(after.assignedTo && after.assignmentVersion && before?.assignedTo!==after.assignedTo){
-      try { notification=await assignment.notify(event,after); }
+      try { notification=await assignment.notify(event,after,{defer}); }
       catch {notification={state:"unconfirmed"};}
     }
   }
   async function afterUpdate(before,after){
-    await afterAssignment(before,after);
-    await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});
+    const audit=security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});
+    await Promise.all([afterAssignment(before,after), audit.catch(error=>{
+      if(!defer)throw error;
+      auditDelayed=true;
+      console.warn("[crm] Assignment saved, audit write failed");
+    })]);
   }
   const present = item => {
     const detail=require("../lib/customer-profile").detail(item,user);
@@ -181,13 +185,16 @@ exports.handler = async (event) => {
       await security.audit(event,user,email ? "打开邮件草稿" : "打开 WhatsApp",id);
       return json(200,{success:true,ok:true,url,inquiry:present(current),item:present(current),summary:security.summary(current)});
     }
+    defer = action==="assign" && body.backgroundNotification===true;
     const patch = action === "assign" ? { assignedTo: body.assignedTo ?? body.userId ?? body.salesId ?? "", onlyIfUnassigned: body.onlyIfUnassigned === true }
       : action === "status" ? { status: body.status }
       : action === "note" ? { note: body.note }
       : body;
     const updated = await updateLead(id, patch, user, afterUpdate);
     if (!updated) return json(404, { ok: false, success: false, message: "Inquiry not found" });
-    return json(200, { ok: true, success: true, notification, inquiry: present(updated), item: present(updated), assignedName: assignedName(updated.assignedTo) });
+    const inquiry=present(updated);
+    return json(200, { ok:true, success:true, notification, auditDelayed, inquiry,
+      ...(defer ? {summary:security.summary(inquiry)} : {item:inquiry}), assignedName:assignedName(updated.assignedTo) });
   }
 
   return json(405, { ok: false, success: false, message: "Method not allowed" });
