@@ -64,6 +64,20 @@
     .task-line{display:block;white-space:normal;font-size:12px;margin-top:6px;color:#475976}
     @media(max-width:960px){#taskCounts{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:530px){#taskCounts{grid-template-columns:repeat(2,minmax(0,1fr))}#taskCounts button{padding:9px;font-size:13px}#taskCounts strong{font-size:18px}}
+    .purchase-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;border-top:1px solid #e4e9f1;margin-top:6px;padding-top:12px;min-width:0}
+    .purchase-title{grid-column:1/-1;font-weight:700;font-size:15px}
+    .purchase-title small{font-weight:400;color:#58677e;margin-left:6px}
+    .purchase-grid fieldset{margin:0;padding:0;min-width:0;border:none}
+    .purchase-grid legend{padding:0;color:#344054;font-size:12px;font-weight:700;margin-bottom:4px}
+    .purchase-grid fieldset label{display:inline-flex;align-items:center;gap:5px;font-size:13px;min-height:40px;margin-right:12px;cursor:pointer}
+    .purchase-grid input[type=checkbox],#profileDialog .purchase-grid input[type=checkbox]{margin:0;width:17px;height:17px;min-height:0;accent-color:#174f90}
+    .purchase-filters:not([hidden]){display:contents}
+    .usd-range{display:flex;align-items:center;gap:6px;font-size:12px;color:#526179;min-width:0}
+    .usd-range input{min-width:0;width:0;flex:1}
+    .purchase-filters .usd-range{width:218px;max-width:100%}
+    #manualDialog .dialog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #manualDialog .field,#manualDialog .field input,#manualDialog .field select{min-width:0}
+    @media(max-width:640px){.purchase-grid,#manualDialog .dialog-grid{grid-template-columns:minmax(0,1fr)}.purchase-grid fieldset label{min-height:44px}.purchase-filters .field{max-width:100%}}
   </style>
 </head>
 <body>
@@ -318,20 +332,20 @@
       if(sourceField) sourceField.after(field); else $("filters")?.prepend(field);
       $("entryFilter").addEventListener("change", async () => { updateExportLink(); if(state.tab!=="whatsapp") await loadInquiries().catch(err=>toast("\u52a0\u8f7d\u5931\u8d25\uff1a"+err.message,true)); });
     }
-    function updateTabHint(){ const hint = $("tabHint"); if (hint) hint.textContent = tabHintText(); if(state.user?.role!=="admin"){ const clickField=$("clickStatusField"); if(clickField) clickField.style.display="none"; const entryField=$("entryField"); if(entryField) entryField.style.display="none"; return; } ensureClickStatusFilter(); ensureEntryFilter(); const clickField=$("clickStatusField"); if(clickField) clickField.style.display = state.tab==="whatsapp" ? "" : "none"; const entryField=$("entryField"); if(entryField) entryField.style.display = state.tab==="whatsapp" ? "none" : ""; }
+    function updateTabHint(){ needFilters.hidden=state.tab==="whatsapp"; const hint = $("tabHint"); if (hint) hint.textContent = tabHintText(); if(state.user?.role!=="admin"){ const clickField=$("clickStatusField"); if(clickField) clickField.style.display="none"; const entryField=$("entryField"); if(entryField) entryField.style.display="none"; return; } ensureClickStatusFilter(); ensureEntryFilter(); const clickField=$("clickStatusField"); if(clickField) clickField.style.display = state.tab==="whatsapp" ? "" : "none"; const entryField=$("entryField"); if(entryField) entryField.style.display = state.tab==="whatsapp" ? "none" : ""; }
         const displayStatus = (item) => getLeadSourceType(item) === "whatsapp_click" ? (item?.converted===true ? "\u5df2\u8f6c\u5316" : "\u672a\u8f6c\u5316") : (item?.status === "assigned" ? "\u672a\u5904\u7406" : (statusText[item?.status] || item?.status || "\u672a\u5904\u7406"));
     const displayStatusClass = (item) => getLeadSourceType(item) === "whatsapp_click" ? (item?.converted===true ? "contacted" : "whatsapp_lead") : (item?.status === "assigned" ? "new" : (item?.status || "new"));
         const notes = (i) => Array.isArray(i?.notes) ? i.notes : [];
     const latestNote = (i) => notes(i).length ? notes(i)[notes(i).length - 1] : null;
     let toastTimer = null;
     function toast(text, isError=false){ const box=$("toast"); box.textContent=text; box.classList.toggle("error", isError); box.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>box.classList.remove("show"),2600); }
-    function queryParams(){ const p = new URLSearchParams(new FormData($("filters"))); if(state.user?.role!=="admin"){ state.tab="all"; p.delete("assignedTo"); p.delete("source"); p.delete("entry"); } p.set("leadType", state.tab); if(state.tab!=="all") p.delete("source"); if(state.tab==="whatsapp") p.delete("entry"); if(state.due) p.set("due", state.due); return p; }
+    function queryParams(){ const p = new URLSearchParams(new FormData($("filters"))); if(state.user?.role!=="admin"){ state.tab="all"; p.delete("assignedTo"); p.delete("source"); p.delete("entry"); } p.set("leadType", state.tab); if(state.tab!=="all") p.delete("source"); if(state.tab==="whatsapp") p.delete("entry"); for(const key of Object.keys(needLabels))if(!p.get(key)||state.tab==="whatsapp")p.delete(key); if(state.due) p.set("due", state.due); return p; }
     function updateExportLink(){ if($("exportBtn")) $("exportBtn").href = `/api/admin/inquiries/export.csv?${queryParams().toString()}`; }
     function adminSessionHeaders(){ return {}; }
     async function apiJson(url, options={}){ const headers={...adminSessionHeaders(),...(options.headers||{})}; const res=await fetch(url,{cache:"no-store",...options,headers}); if(res.status===401){window.location.replace("/admin/login.html"+(inquiryId ? "?inquiry="+encodeURIComponent(inquiryId) : new URLSearchParams(location.search).get("due")==="tasks"?"?inquiry=crm_tasks_due":""));throw new Error("需要登录");} const data=await res.json().catch(()=>({})); if(!res.ok||data.success===false||data.ok===false){const message=data.error||data.message||(res.status===404?"当前线上后台为轻量版，暂无可加载数据。":`HTTP ${res.status}`); const err=new Error(message); if(typeof data.existingId==="string") err.existingId=data.existingId; if(typeof data.code==="string")err.code=data.code; throw err;} return data; }
     async function copyText(text, ok){ try{ await navigator.clipboard.writeText(text); toast(ok); return true; } catch { toast("复制失败，请手动复制。", true); return false; } }
     async function loadMe(){ const data=await apiJson("/api/admin/me"); state.user=data.user; $("currentUser").textContent=`${data.user.name} / ${data.user.role}`; const admin=data.user.role==="admin"; document.title=admin?"询盘管理 | 中谷汽车官网后台":"我的线索 | 中谷汽车销售后台"; $("pageTitle").textContent=admin?"询盘管理":"我的线索"; $("pageSubtitle").textContent=admin?"轻量 CRM：网站询盘、WhatsApp 点击线索、分配改派、跟进记录和筛选导出。":"当前显示分配给你及你自主录入的客户线索。"; if(!admin){ state.tab="all"; $("salesField").style.display="none"; $("manualBtn").style.display=state.user.role==="sales"?"":"none"; if(state.user.role==="sales"){ $("manualBtn").textContent="＋ 新增客户"; $("manualBtn").classList.add("btn-primary"); } $("exportBtn").style.display="none"; $("tabs").style.display="none"; $("siteHomeLink").style.display="none"; const sourceField=$("sourceFilter")?.closest("label"); if(sourceField) sourceField.style.display="none"; document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab==="all")); } }
-    function applyInitialQueryFilters(){ const params=new URLSearchParams(location.search); const form=$("filters"); ["range","status","market","q"].forEach(name=>{ if(params.has(name)&&form.elements[name]) form.elements[name].value=params.get(name)||""; }); if([...Object.keys(taskNames),"tasks"].includes(params.get("due"))){state.due=params.get("due");params.set("leadType","all");}if(state.user.role==="admin"&&params.has("assignedTo"))$("salesFilter").value=params.get("assignedTo"); if(state.user?.role==="admin"){ const requested=params.get("leadType")||params.get("tab"); if(["website","manual","whatsapp","all"].includes(requested)){ state.tab=requested; document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===requested)); } } else { state.tab="all"; } }
+    function applyInitialQueryFilters(){ const params=new URLSearchParams(location.search); const form=$("filters"); ["range","status","market","q",...Object.keys(needLabels)].forEach(name=>{ if(params.has(name)&&form.elements[name]) form.elements[name].value=params.get(name)||""; }); if([...Object.keys(taskNames),"tasks"].includes(params.get("due"))){state.due=params.get("due");params.set("leadType","all");}if(state.user.role==="admin"&&params.has("assignedTo"))$("salesFilter").value=params.get("assignedTo"); if(state.user?.role==="admin"){ const requested=params.get("leadType")||params.get("tab"); if(["website","manual","whatsapp","all"].includes(requested)){ state.tab=requested; document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===requested)); } } else { state.tab="all"; } }
     async function loadSalesUsers(){ if(state.user?.role!=="admin"){ state.salesUsers=[state.user].filter(Boolean); return; } const data=await apiJson("/api/admin/sales-users"); state.salesUsers=(data.users||[]).filter(u=>u.active!==false); const userOptions=state.salesUsers.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join(""); $("salesFilter").innerHTML='<option value="">全部</option>'+userOptions; $("manualAssigned").innerHTML='<option value="">未分配</option>'+userOptions; $("manualAssigned").value=""; $("assignSelect").innerHTML='<option value="">未分配</option>'+userOptions; }
     let clicksInFlight=null, directoryReady=Promise.resolve();
     function loadWhatsappClicks(){
@@ -379,7 +393,7 @@
     function taskLink(key){
       const url=new URL(location.href);
       if(key)url.searchParams.set("due",key);else url.searchParams.delete("due");
-      for(const k of ["status","range","q","source","entry","leadType","tab","market","assignedTo"])url.searchParams.delete(k);
+      for(const k of ["status","range","q","source","entry","leadType","tab","market","assignedTo",...Object.keys(needLabels)])url.searchParams.delete(k);
       if(state.user.role==="admin"&&$("salesFilter").value)url.searchParams.set("assignedTo",$("salesFilter").value);
       history.replaceState(null,"",url);
     }
@@ -442,7 +456,7 @@
     $("followDialog").oncancel=e=>{if($("saveFollow").disabled)e.preventDefault();};
     function refreshTasks(){
       if(inquiryId)return;
-      const update=state.due ? loadDashboard(currentPage,true) : loadStats();
+      const update=state.due || hasNeedFilter(new URLSearchParams(appliedQuery)) ? loadDashboard(currentPage,true) : loadStats();
       update.catch(()=>toast("已保存，请刷新查看最新待办。",true));
     }
     $("followForm").onsubmit=async e=>{
@@ -650,17 +664,68 @@
       const actions=converted&&item.convertedLeadId?'<button class="btn btn-green" data-detail-action="view-related" data-lead-id="'+esc(item.convertedLeadId)+'">\u67e5\u770b\u5173\u8054\u7ebf\u7d22</button>':'<button class="btn" data-detail-action="copy-url">\u590d\u5236\u6765\u6e90\u9875\u9762</button>';
       $("detailPanel").innerHTML='<h2>WhatsApp \u70b9\u51fb\u8be6\u60c5</h2><div class="detail-grid">'+fields+'</div><h3>\u64cd\u4f5c</h3><div class="detail-actions">'+actions+'</div>';
     }
+    const needChoices={
+      vehicleNeeds:["新车（0公里二手车）","二手车"],
+      tradeModes:["常规交易","撮合交易"],
+      energyTypes:["燃油","纯电","混动"]
+    };
+    const needLabels={vehicleNeeds:"车辆需求",tradeModes:"交易模式",energyTypes:"能源类型",
+      unitMinUSD:"单台预算下限（美元）",unitMaxUSD:"单台预算上限（美元）"};
+    const budgetInputs='<div class="field"><span>单台预算（美元）</span><div class="usd-range">'+
+      '<input name="unitMinUSD" aria-label="单台预算下限（美元）" inputmode="numeric" maxlength="9" pattern="[1-9][0-9]{0,8}" title="请填写正整数美元" placeholder="最低价">至'+
+      '<input name="unitMaxUSD" aria-label="单台预算上限（美元）" inputmode="numeric" maxlength="9" pattern="[1-9][0-9]{0,8}" title="请填写正整数美元" placeholder="最高价"></div></div>';
+    function mountNeeds(form){
+      const node=document.createElement("section");
+      node.className="purchase-grid";
+      node.innerHTML='<div class="purchase-title">采购需求 <small>可多选，留空表示待确认</small></div>'+
+        Object.entries(needChoices).map(([key,options])=>
+          '<fieldset><legend>'+needLabels[key]+'</legend><input type="hidden" name="'+key+'">'+
+          options.map(v=>'<label><input type="checkbox" value="'+v+'">'+v+'</label>').join("")+'</fieldset>'
+        ).join("")+budgetInputs;
+      form.querySelector('[name="interestedModel"],[name="vehicle"]').closest("label").before(node);
+      node.addEventListener("change",e=>{
+        if(e.target.type!=="checkbox")return;
+        const group=e.target.closest("fieldset");
+        group.querySelector('[type="hidden"]').value=Array.from(group.querySelectorAll(":checked"),el=>el.value).join("、");
+      });
+      form.addEventListener("reset",()=>{
+        for(const k of Object.keys(needChoices))form.elements.namedItem(k).value="";
+      });
+    }
+    function syncNeeds(form){
+      for(const group of form.querySelectorAll(".purchase-grid fieldset")){
+        const values=group.querySelector('[type="hidden"]').value.split("、");
+        for(const box of group.querySelectorAll('[type="checkbox"]'))box.checked=values.includes(box.value);
+      }
+    }
+    function budgetText(item){
+      const fmt=n=>Number(n).toLocaleString("en-US");
+      const a=item.unitMinUSD,b=item.unitMaxUSD;
+      return a&&b?fmt(a)+" – "+fmt(b):a?"≥ "+fmt(a):b?"≤ "+fmt(b):"待确认";
+    }
+    function budgetValid(form){
+      const {unitMinUSD:a,unitMaxUSD:b}=form.elements;
+      return !a.value || !b.value || Number(a.value)<=Number(b.value);
+    }
+    const needFilters=document.createElement("div");
+    needFilters.className="purchase-filters";
+    needFilters.innerHTML=Object.entries(needChoices).map(([key,options])=>
+      '<label class="field"><span>'+needLabels[key]+'</span><select name="'+key+'"><option value="">全部</option>'+
+      [...options,"待确认"].map(v=>'<option>'+v+'</option>').join("")+'</select></label>').join("")+budgetInputs;
+    $("filters").querySelector('[name="q"]').closest("label").before(needFilters);
+    function hasNeedFilter(params){return Object.keys(needLabels).some(key=>params.get(key));}
     const customerTypes=["待确认","个人客户","汽车经销商","其他"];
     function syncCompany(form){
       const company=form.elements.namedItem("companyName");
       company.closest("label").hidden=form.elements.namedItem("customerType").value==="个人客户" && !company.value.trim();
     }
     for(const form of [$("manualForm"),$("profileForm")]){
+      mountNeeds(form);
       const type=form.elements.namedItem("customerType");
       type.replaceChildren(...customerTypes.map((v,i)=>new Option(v,v,i===0,i===0)));
       type.addEventListener("change",()=>syncCompany(form));
     }
-    const profileLabels={name:"姓名",country:"国家 / 地区",customerType:"客户类型",companyName:"公司名称",language:"语言",market:"市场",whatsapp:"WhatsApp 手机号",
+    const profileLabels={...needLabels,name:"姓名",country:"国家 / 地区",customerType:"客户类型",companyName:"公司名称",language:"语言",market:"市场",whatsapp:"WhatsApp 手机号",
       whatsappUsername:"WhatsApp 账号",email:"邮箱",vehicle:"车型",quantity:"数量",quoteType:"报价方式",destinationPort:"目的港"};
     const profileDialog=$("profileDialog"), profileForm=$("profileForm");
     let editingProfile=null;
@@ -761,6 +826,7 @@
         const value=key==="whatsapp" ? (item.whatsappReview==="manual_verified"?"+"+item.whatsapp:item.rawWhatsapp || item.whatsapp) : item[key];
         controls.namedItem(key).value=value || (key==="quoteType"?"未确认":key==="customerType"?customerTypes[0]:"");
       }
+      syncNeeds(profileForm);
       syncCompany(profileForm);
       editingProfile={id:item.id,version:item.profileVersion,initial:Object.fromEntries(new FormData(profileForm))};
       $("profileHint").textContent=(item.whatsappReview==="pending"?"原号码待核实。保留原号码可单独修改其他资料。":"仅保存本次修改的字段。")+
@@ -779,6 +845,7 @@
       const error=$("profileError");
       const warn=message=>{error.textContent=message;error.hidden=false;};
       error.hidden=true;
+      if(!budgetValid(profileForm))return warn("单台预算下限不能高于上限。");
       const values=Object.fromEntries(new FormData(profileForm));
       const changes={};
       for (const key of Object.keys(profileLabels)) if(values[key]!==edit.initial[key])changes[key]=values[key].trim();
@@ -851,6 +918,8 @@
         (item.dormant?detailItem("维护状态","沉睡客户"):"")+
         (pending?detailItem("号码校验","待核实（保留原号码，不自动拨号）",true):verified?detailItem("号码校验","人工已核实",true):"")
         +detailItem("客户类型",item.customerType||customerTypes[0])+detailItem("公司名称",item.companyName||"—")
+        +Object.keys(needChoices).map(k=>detailItem(needLabels[k],item[k]||"待确认")).join("")
+        +detailItem("单台预算（美元）",budgetText(item))
         +detailItem("回复渠道",channel || (pending?"号码待核实":"-"))+detailItem("语言",item.language)+detailItem("客户姓名",customerName)
         +detailItem("回复联系方式",contactValue||"-")+(verified?"":detailItem("国家区号",item.countryCode)+detailItem("本地号码",item.whatsappLocal))
         +detailItem("原始 WhatsApp",item.rawWhatsapp)+detailItem(verified?"核实后的 WhatsApp":"规范 WhatsApp",verified?"+"+item.whatsapp:item.whatsapp)+detailItem("WhatsApp 账号",item.whatsappUsername)+detailItem("Email",item.email)+detailItem("\u56fd\u5bb6",item.country||"-")+detailItem("\u5e02\u573a",item.market||"Other")+detailItem("\u8f66\u578b",vehicle)+detailItem("\u6570\u91cf",item.quantity||"-")+detailItem("FOB/CIF",item.quoteType||item.fobCif||"Unknown")+detailItem("\u76ee\u7684\u6e2f",item.destinationPort||"-")+detailItem("\u6765\u6e90\u7c7b\u578b",sourceLabel)+detailItem("\u6765\u6e90\u5165\u53e3",entryLabel)+detailItem("\u6765\u6e90\u7ec6\u5206",sourceSubType)+detailItem("\u63d0\u4ea4\u65f6\u95f4",fmt(item.createdAt))+detailItem("\u5f53\u524d\u72b6\u6001",displayStatus(item))+detailItem("\u63d0\u4ea4\u6765\u6e90",item.createdFrom)+detailItem("\u6765\u6e90\u6309\u94ae",item.sourceButton)+detailItem("\u6765\u6e90\u9875\u9762",item.sourcePage||item.pageUrl,true)+detailItem("\u6765\u6e90 URL",item.sourceUrl||item.pageUrl,true)+clickFields+duplicateFields+detailItem("\u7559\u8a00",item.message,true);
@@ -952,7 +1021,7 @@
     }
     $("assignDialog").addEventListener("cancel",e=>{if($("confirmAssign").disabled)e.preventDefault();});
     $("tabs").addEventListener("click",async e=>{const b=e.target.closest("button[data-tab]");if(!b||state.user?.role!=="admin")return;state.tab=b.dataset.tab;state.due="";taskLink("");state.selectedId="";document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));updateTabHint();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));});
-    $("filters").addEventListener("submit",async e=>{e.preventDefault();await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("filters").addEventListener("change",updateExportLink); $("resetFilters").addEventListener("click",async()=>{$("filters").reset();state.due="";history.replaceState(null,"",location.pathname);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("refresh").addEventListener("click",async()=>{await loadDashboard().catch(err=>toast(`刷新失败：${err.message}`,true));}); $("logoutBtn").addEventListener("click",async()=>{sessionStorage.removeItem("zhonggu_admin_user");await fetch("/api/admin/logout",{method:"POST"}).catch(()=>{});window.location.href="/admin/login.html";}); $("manualBtn").addEventListener("click",()=>{ if(!["admin","sales"].includes(state.user?.role)) return; if(state.user.role==="sales"){ $("manualAssigned").replaceChildren(new Option(state.user.name,state.user.id)); $("manualAssigned").disabled=true; } resetManualWarning(); syncCompany($("manualForm")); $("manualDialog").showModal(); $("manualDialog").scrollTop=0; }); $("cancelManual").addEventListener("click",()=>$("manualDialog").close()); $("manualDialog").addEventListener("cancel",e=>{if($("saveManual").disabled)e.preventDefault();});
+    $("filters").addEventListener("submit",async e=>{e.preventDefault();if(state.tab!=="whatsapp"&&!budgetValid($("filters")))return toast("单台预算下限不能高于上限。",true);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("filters").addEventListener("change",updateExportLink); $("resetFilters").addEventListener("click",async()=>{$("filters").reset();state.due="";history.replaceState(null,"",location.pathname);await loadInquiries().catch(err=>toast(`加载失败：${err.message}`,true));}); $("refresh").addEventListener("click",async()=>{await loadDashboard().catch(err=>toast(`刷新失败：${err.message}`,true));}); $("logoutBtn").addEventListener("click",async()=>{sessionStorage.removeItem("zhonggu_admin_user");await fetch("/api/admin/logout",{method:"POST"}).catch(()=>{});window.location.href="/admin/login.html";}); $("manualBtn").addEventListener("click",()=>{ if(!["admin","sales"].includes(state.user?.role)) return; if(state.user.role==="sales"){ $("manualAssigned").replaceChildren(new Option(state.user.name,state.user.id)); $("manualAssigned").disabled=true; } resetManualWarning(); syncCompany($("manualForm")); $("manualDialog").showModal(); $("manualDialog").scrollTop=0; }); $("cancelManual").addEventListener("click",()=>$("manualDialog").close()); $("manualDialog").addEventListener("cancel",e=>{if($("saveManual").disabled)e.preventDefault();});
     let manualReviewSnapshot="";
     function resetManualWarning(){manualReviewSnapshot="";$("saveManual").textContent="保存";$("manualFeedback").hidden=true;$("manualFeedback").textContent="";$("manualFeedback").style.color="#b42318";}
     $("manualForm").addEventListener("input",resetManualWarning);
@@ -961,6 +1030,7 @@
       const feedback=$("manualFeedback"); feedback.hidden=true; feedback.textContent="";
       const fail=message=>{feedback.textContent=message;feedback.hidden=false;};
       if(!form.reportValidity()) return;
+      if(!budgetValid(form))return fail("单台预算下限不能高于上限。");
       const payload=Object.fromEntries(new FormData(form));
       if(![payload.whatsapp,payload.whatsappUsername,payload.email].some(v=>String(v||"").trim())){fail("请至少填写 WhatsApp 手机号、账号或邮箱之一。");return;}
       const snapshot=JSON.stringify(payload); if(manualReviewSnapshot===snapshot)payload.confirmUnverifiedPhone=true;
