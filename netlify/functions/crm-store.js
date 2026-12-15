@@ -1,4 +1,5 @@
 const follow=require("../lib/followup");
+const needs=require("../lib/purchase-needs");
 const postgres = require("../lib/crm-postgres");
 const crypto = require("crypto");
 const { normalizeAttribution } = require("../../scripts/lib/lead-attribution");
@@ -241,7 +242,7 @@ const normalizeLead = (input = {}, event = {}, options = {}) => {
     language: firstValue(body.language, body.lang),
     // Accept classification only from staff creation or a saved CRM record.
     ...((!options.kind || (options.kind==="manual" && options.manualActor)) && !isClick
-      ? {...(body.customerType ? {customerType:body.customerType} : {}),
+      ? {...needs.stored(body), ...(body.customerType ? {customerType:body.customerType} : {}),
          ...(typeof body.companyName==="string" ? {companyName:body.companyName} : {})} : {}),
     vehicle,
     car_type: vehicle,
@@ -368,6 +369,7 @@ const importNetlifyFormsIfConfigured = async () => {
   const submissions = await netlifyApi(`/forms/${encodeURIComponent(form.id)}/submissions?per_page=${MAX_FORM_IMPORT}`);
   const imported = (Array.isArray(submissions) ? submissions : []).map((item) => normalizeLead({
     ...(item.data || {}),followup:undefined,lastFollowUpAt:undefined,customerType:undefined,companyName:undefined,
+    ...Object.fromEntries(needs.keys.map(key=>[key,undefined])),
     id: item.id ? `NF-${item.id}` : "",
     createdAt: item.created_at,
     updatedAt: item.created_at,
@@ -675,7 +677,9 @@ const filterLeads = (items = [], params = new URLSearchParams()) => {
   const entry = clean(params.get("entry"));
   const testFilter = firstValue(params.get("is_test"), params.get("isTest")).toLowerCase();
   const testId = firstValue(params.get("test_id"), params.get("testId"));
+  const matchesNeeds=needs.predicate(params);
   const filtered=items.filter((item) => {
+    if(matchesNeeds && (sourceTypeOf(item)==="whatsapp_click" || !matchesNeeds(item)))return false;
     if (testFilter === "true" && !item.is_test) return false;
     if (testFilter !== "true" && item.is_test) return false;
     if (testId && item.test_id !== testId) return false;

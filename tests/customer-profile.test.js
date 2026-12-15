@@ -251,3 +251,47 @@ test("profile API retries on conflicts, protects history and returns current con
   assert.equal(rows[0].name,"After");
   assert.equal((await call(id)).status,404);
 });
+
+test("staff procurement ranges, exact multi-select filters, history and public isolation",async t=>{
+  const prefs={vehicleNeeds:"新车（0公里二手车）",tradeModes:"常规交易、撮合交易",energyTypes:"燃油、混动",unitMinUSD:"6000",unitMaxUSD:"8000"};
+  const orig={...sample(),budget:"old total",sourceEntry:"car_sourcing"};
+  const form=profile.customerInfo(prefs);
+  const manual=crm.normalizeLead({...orig,...form},{},{kind:"manual",manualActor:sales});
+  for(const key in prefs){
+    assert.equal(crm.normalizeLead(manual)[key],prefs[key]);
+    assert.equal(crm.normalizeLead({...orig,...prefs},{},{kind:"website"})[key],undefined);
+  }
+  const follow=require("../netlify/lib/followup");
+  const lead=follow.reset({...orig,email:"fixture@example.invalid"},Date.now());
+  const edit=(l,changes,user=sales)=>profile.edit(l,{version:profile.version(l),changes},user,[]);
+  const updated=crm.normalizeLead(edit(lead,prefs));
+  assert.deepEqual(updated.followup,lead.followup);
+  assert.equal(updated.budget,"old total");
+  assert.equal(updated.sourceEntry,orig.sourceEntry);
+  assert.deepEqual(updated.profileRecord.history[0].changes.unitMinUSD,["","6000"]);
+  assert.equal(profile.detail(updated,sales).profileRecord,undefined);
+  assert.throws(()=>edit(updated,{unitMinUSD:"8001"}));
+  assert.throws(()=>edit(updated,{tradeModes:""}, {...sales,id:"other"}));
+  for(const fields of [{unitMaxUSD:"-1"},{unitMinUSD:15},{energyTypes:"其他"},{tradeModes:"常规交易、常规交易"},{vehicleNeeds:"待确认、二手车"}]){
+    assert.throws(()=>profile.customerInfo(fields));
+    assert.throws(()=>edit(updated,fields));
+  }
+  const cleared=crm.normalizeLead(edit(updated,{tradeModes:"",unitMinUSD:""},admin));
+  assert.equal(cleared.tradeModes,undefined);
+  assert.equal(cleared.unitMaxUSD,"8000");
+  const match=(params,rows=[updated])=>crm.filterLeads(rows,new URLSearchParams(params)).length;
+  assert.equal(match({vehicleNeeds:"二手车"}),0);
+  assert.equal(match({tradeModes:"撮合交易",energyTypes:"混动",unitMinUSD:"8000"}),1);
+  assert.equal(match({unitMinUSD:"8001"}),0);
+  assert.equal(match({unitMaxUSD:"5999"}),0);
+  assert.equal(match({unitMaxUSD:"5000"},[cleared]),1);
+  assert.equal(match({unitMinUSD:"1000"},[orig]),0);
+  assert.equal(match({tradeModes:"待确认"},[updated,orig,cleared]),2);
+  const search=require("../netlify/lib/inquiry-search");
+  t.mock.method(pg,"mode",async()=>"postgres");
+  t.mock.method(pg,"rpc",async()=>{throw Error("cannot use summary index")});
+  t.mock.method(crm,"readLeads",async()=>({items:[orig,{...updated,assignedTo:"other"},updated,{...updated,id:"QA-2"}]}));
+  const page=await search.pageOfInquiries(sales,new URLSearchParams({energyTypes:"燃油"}),2,1);
+  assert.equal(page.total,2);
+  assert.equal(page.items[0].id,"QA-2");
+});

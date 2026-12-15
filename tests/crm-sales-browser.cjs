@@ -75,6 +75,11 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   assert.equal(await company.isVisible(),false);
   await type.selectOption("汽车经销商");
   await company.fill("Test & Motors");
+  await dialog.locator('[value="二手车"]').check();
+  await dialog.locator('[value="新车（0公里二手车）"]').check();
+  await dialog.locator('[value="撮合交易"]').check();
+  await dialog.locator('[name="unitMinUSD"]').fill("6000");
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.locator("#manualForm input[name=name]").fill("Fixture customer");
   await page.locator("#manualForm input[name=email]").fill("fixture@example.invalid");
   await page.locator("#saveManual").click();
@@ -82,6 +87,9 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
   assert.equal(posts.length,1);
   assert.equal(posts[0].customerType,"汽车经销商");
   assert.equal(posts[0].companyName,"Test & Motors");
+  assert.equal(posts[0].vehicleNeeds,"新车（0公里二手车）、二手车");
+  assert.equal(posts[0].tradeModes,"撮合交易");
+  assert.equal(posts[0].unitMinUSD,"6000");
   assert.equal(posts[0].assignedTo,role==="sales"?undefined:"fixture-sales");
   await page.locator("#manualBtn").click();
   await page.locator("#manualForm input[name=email]").fill("duplicate@example.invalid");
@@ -138,7 +146,7 @@ async function checkReview(browser,actor,width){
    if(path.endsWith("/QA-review"))return respond({inquiry:lead});
    if(path.endsWith("/QA-review/profile")){
      const body=req.postDataJSON();
-     assert.deepEqual(body.changes,{customerType:"其他",companyName:"A & B 手动测试"});
+     assert.deepEqual(body.changes,{customerType:"其他",companyName:"A & B 手动测试",energyTypes:"燃油、纯电",unitMaxUSD:"8000"});
      lead={...lead,...body.changes,profileVersion:"v1-company"};
      return respond({inquiry:lead,summary:row()});
    }
@@ -175,6 +183,9 @@ async function checkReview(browser,actor,width){
    assert.equal(await org.inputValue(),"");
    await kind.selectOption("其他");
    await org.fill("A & B 手动测试");
+   await form.locator('[value="燃油"]').check();
+   await form.locator('[value="纯电"]').check();
+   await form.locator('[name="unitMaxUSD"]').fill("8000");
    assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await page.locator("#saveProfile").click();
    await page.locator("#profileDialog").waitFor({state:"hidden"});
@@ -182,6 +193,9 @@ async function checkReview(browser,actor,width){
    await edit.click();
    assert.equal(await kind.inputValue(),"其他");
    assert.equal(await org.inputValue(),"A & B 手动测试");
+   assert.ok(await form.locator('[value="纯电"]').isChecked());
+   assert.ok(await form.locator('[value="燃油"]').isChecked());
+   assert.equal(await form.locator('[name="unitMaxUSD"]').inputValue(),"8000");
    await kind.selectOption("个人客户");
    assert.ok(await org.isVisible());
    await page.locator("#cancelProfile").click();

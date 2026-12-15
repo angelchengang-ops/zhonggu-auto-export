@@ -31,7 +31,8 @@ async function indexedPage(request, maxBatches) {
 async function pageOfInquiries(user, params, page, size) {
   const customersOnly = params.get("leadType") === "all";
   // A cached page cannot determine today's tasks. Filter before pagination.
-  if (!params.get("due") && await pg.mode() === "postgres") {
+  // The summary index omits staff preferences. Scope and match full records before slicing.
+  if (!params.get("due") && !require("./purchase-needs").active(params) && await pg.mode() === "postgres") {
     const result = await indexedPage({actor:{id:user.id, role:user.role}, filters:crm.inquiryFilters(params, customersOnly), page, size}, 1);
     if (result) return result;
   }

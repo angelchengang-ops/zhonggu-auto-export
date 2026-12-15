@@ -1,7 +1,9 @@
 const phoneRules = require("../../scripts/lib/phone");
 const {createHash} = require("node:crypto");
 
+const needs=require("./purchase-needs");
 const limits = Object.freeze({
+  ...needs.limits,
   name:120, country:100, customerType:12, companyName:180, language:50, market:100, whatsapp:40, whatsappUsername:36,
   email:254, vehicle:300, quantity:30, quoteType:30, destinationPort:180
 });
@@ -14,7 +16,7 @@ function customerInfo(input) {
   if(!types.includes(customerType))fail("请选择有效的客户类型。");
   if(typeof companyName!=="string" || companyName.length>limits.companyName || /[\u0000-\u001f\u007f]/.test(companyName))
     fail("公司名称最多 180 个字符，不能包含换行。");
-  return {customerType,companyName:companyName.trim()};
+  return {customerType,companyName:companyName.trim(),...needs.validate(input)};
 }
 function snapshot(lead) {
   return Object.fromEntries(fields.map(key => [key, key==="whatsapp"
@@ -113,6 +115,7 @@ function edit(current, input, user, others) {
       fail("包含不可编辑的字段，或输入过长、含有换行。");
     next[key]=value.trim();
   }
+  if(needs.keys.some(k=>Object.hasOwn(changes,k)))Object.assign(next,needs.validate(next));
   if(Object.hasOwn(changes,"customerType") || Object.hasOwn(changes,"companyName"))
     customerInfo(next);
   if (Object.hasOwn(changes,"name") && !next.name) fail("请填写客户姓名。");
