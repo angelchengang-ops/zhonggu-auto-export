@@ -1,0 +1,63 @@
+# Always use a dedicated Compose project. No shared networks or database ports.
+name: zhonggu-vehicles
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    network_mode: none
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      POSTGRES_DB: vehicle_catalog
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        getent passwd vehicle_api >/dev/null || useradd -u 17772 -M vehicle_api
+        export POSTGRES_PASSWORD="$$(head -c 48 /dev/urandom | base64)"
+        exec docker-entrypoint.sh postgres -c listen_addresses='' -c max_connections=12 -c shared_buffers=32MB
+    volumes:
+      - catalog_data:/var/lib/postgresql/data
+      - catalog_socket:/var/run/postgresql
+      - ./schema.sql:/docker-entrypoint-initdb.d/10-catalog.sql:ro
+    healthcheck:
+      test: ["CMD", "gosu", "postgres", "psql", "-XAt", "-d", "vehicle_catalog", "-c", "SELECT count(*) FROM catalog.vehicle"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: 0.35
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - catalog_socket:/var/run/postgresql
+      - ./private/vehicle.key:/run/vehicle.key:ro
+    ports:
+      - "127.0.0.1:${VEHICLE_PORT:-18756}:8080"
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 96m
+    cpus: 0.2
+    network_mode: none
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - catalog_socket:/var/run/postgresql
+      - ./backups:/backups
+      - ./backup.sh:/opt/vehicle-backup.sh:ro
+    entrypoint: ["/bin/sh", "/opt/vehicle-backup.sh"]
+volumes:
+  catalog_data:
+  catalog_socket:
