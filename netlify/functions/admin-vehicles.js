@@ -1,4 +1,5 @@
-const {requireStaffAdmin,json} = require("./admin-session");
+const auth = require("./admin-session");
+const {json} = auth;
 const catalog = require("../lib/vehicle-catalog");
 const review = require("../lib/vehicle-review");
 const messages = {400:"请核对车辆、封面和展示说明",403:"本环境未开放此操作",404:"未找到车辆",
@@ -6,7 +7,7 @@ const messages = {400:"请核对车辆、封面和展示说明",403:"本环境�
   503:"车辆服务暂时不可用，请刷新核对后再操作。"};
 exports.handler = async event => {
   try {
-    const user = await requireStaffAdmin(event);
+    const user = await auth.requireStaffAdmin(event);
     if (user.statusCode) return user;
     const actor = user.id;
     if (event.httpMethod === "GET") {
