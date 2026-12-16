@@ -143,12 +143,16 @@ const staticVehicleCard = (car) => {
 </article>`;
 };
 
+const listings = JSON.parse(read('data/vehicle-listings.json'));
+const { applyListings, browserData } = require('./lib/vehicle-listings');
 const injectVehicleGrid = (html, type, cards, limitAttr) => {
   const start = `<!-- STATIC_${type.toUpperCase()}_CARS_START -->`;
   const end = `<!-- STATIC_${type.toUpperCase()}_CARS_END -->`;
-  const block = `${start}\n${cards}\n${end}`;
+  const data = browserData(cars,listings,type);
+  const settings = Object.keys(data).length ? '<script type="application/json" data-catalog-settings>' + JSON.stringify(data).replace(/</g,'\\u003c') + '</script>\n' : '';
+  const block = `${start}\n${settings}${cards}\n${end}`;
   if (html.includes(start) && html.includes(end)) {
-    return html.replace(new RegExp(`${start}[\\s\\S]*?${end}`), block);
+    return html.replace(new RegExp(`${start}[\\s\\S]*?${end}`), () => block);
   }
   const attr = type === 'new' ? `data-new-cars-limit="${limitAttr}"` : `data-used-cars-limit="${limitAttr}"`;
   const pattern = new RegExp(`(<div class="[^"]*vehicle-grid[^"]*" ${attr}></div>)`);
@@ -474,7 +478,7 @@ ${contactSection({ heading: 'Get Latest FOB/CIF Price to Algiers', intro: 'Send 
 };
 
 const updateHomeAndListPages = () => {
-  const listedCars = cars.filter(car => car.catalogVisible !== false);
+  const listedCars = applyListings(cars,listings).filter(car => car.catalogVisible !== false);
   const newCars = listedCars.filter((car) => !(car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used')));
   const usedCars = listedCars.filter((car) => car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used'));
   const newCards = newCars.map(staticVehicleCard).join('\n');

@@ -57,13 +57,31 @@ test("review sends single-car delta to review branch only, never merges",async t
     else if(url.includes("/pulls?")||url.includes("matching-refs")) data=[];
     else if(url.endsWith("/git/refs")){assert.match(body.ref,/^refs\/heads\/vehicle-review\//);data={};}
     else if(url.includes("cars.json?"))data={content:Buffer.from(JSON.stringify(cars)).toString("base64"),sha};
-    else if(url.endsWith("cars.json")){
+    else if(url.includes("vehicle-listings.json?"))data={content:Buffer.from(JSON.stringify(catalog.listings)).toString("base64"),sha};
+    else if(url.endsWith("data/vehicle-listings.json")){
       assert.match(body.branch,/^vehicle-review\//);
-      assert.deepEqual(JSON.parse(Buffer.from(body.content,"base64")),catalog.project(cars,id,draft));data={};
+      assert.deepEqual(JSON.parse(Buffer.from(body.content,"base64")),{...catalog.listings,[id]:draft});data={};
     }else if(url.endsWith("/pulls")){assert.equal(body.base,"main");data={number:56};}
     else assert.fail(url);
     return {ok:true,json:async()=>data};
   };
   assert.equal(await requestReview({id,rev:1,fields:draft,live:{}}),56);
   assert.deepEqual(methods,["POST","PUT","POST"]);
+});
+
+test("built public cards match the approved listing, in order, without changing the source",()=>{
+  const {applyListings}=require("../scripts/lib/vehicle-listings");
+  const actual=applyListings(cars,catalog.listings);
+  const listed=actual.filter(c=>c.catalogVisible!==false);
+  const fresh=listed.filter(c=>c.category==="new"),used=listed.filter(c=>c.category==="used");
+  for (const [file,expected] of [["new-cars.html",fresh],["used-cars.html",used],["index.html",[...fresh,...used.slice(0,6)]]]){
+    const html=fs.readFileSync(file,"utf8");
+    const cards=[...html.matchAll(/<article class="vehicle-card static-vehicle-card" data-vehicle-id="([^"]+)">([\s\S]*?)<\/article>/g)];
+    assert.deepEqual(cards.map(m=>m[1]),expected.map(c=>c.id),file);
+    for(const [i,c] of expected.entries()){
+      const image=c.catalogCover || c.mainImage || c.image || c.images?.[0];
+      if(image)assert.ok(cards[i][2].includes('src="'+image+'"'),c.id);
+    }
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync("cars.json","utf8")),cars);
 });

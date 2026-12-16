@@ -1,7 +1,7 @@
 // Change the isolated checkout only. Never run on the developer's site directory.
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {execFileSync}=require("node:child_process");
-const {published,project}=require("../netlify/lib/vehicle-catalog");
+const {published}=require("../netlify/lib/vehicle-catalog");
 const {chromium}=require("playwright");
 assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
 assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -14,10 +14,11 @@ const [first,second]=published;
 const used=published.find(c=>c.category==="used");
 const text="Isolated catalog preview";
 const cover=first.images[2];
-let next=project(published,first.id,{caption:text,visible:true,cover});
-for(const v of [second,used])next=project(next,v.id,{caption:"",visible:false,cover:""});
-fs.writeFileSync(path.join(root,"cars.json"),JSON.stringify(next,null,2)+"\n");
+const overlay={[first.id]:{caption:text,visible:true,cover}};
+for (const v of [second,used])overlay[v.id]={caption:"",visible:false,cover:""};
+fs.writeFileSync(path.join(root,"data/vehicle-listings.json"),JSON.stringify(overlay,null,2)+"\n");
 execFileSync("npm",["run","build"],{cwd:root,stdio:"inherit"});
+execFileSync("npm",["test"],{cwd:root,stdio:"inherit"});
 execFileSync("npm",["run","check:site"],{cwd:root,stdio:"inherit"});
 for (const c of [first,second,used]) {
   const file=path.join(root,c.outputPath||c.id+".html");

@@ -4,6 +4,8 @@ on:
     paths:
       - 'ops/vehicle-catalog/**'
       - 'cars.json'
+      - 'data/vehicle-listings.json'
+      - 'scripts/lib/vehicle-listings.js'
       - 'netlify/functions/admin-vehicles.js'
       - 'netlify/lib/vehicle-*.js'
       - 'admin/vehicles.html'
