@@ -346,7 +346,17 @@ class DataEngine {
       : Array.isArray(data?.vehicles) ? data.vehicles
       : Array.isArray(data?.items) ? data.items
       : [];
-    this.rawCars = cars.map((car) => Object.freeze({ ...(car || {}) }));
+    const settings = Object.create(null);
+    document.querySelectorAll("script[data-catalog-settings]").forEach(el => {
+      Object.assign(settings,JSON.parse(el.textContent));
+    });
+    this.rawCars = cars.map(car => {
+      const edit=settings[car.id];
+      const original=car.mainImage || car.image || car.images?.[0] || "";
+      if(!edit || edit.sourceCover!==original) return Object.freeze({...car});
+      return Object.freeze({...car,catalogCaption:edit.caption,catalogVisible:edit.visible,
+        catalogCover:edit.cover,originalCover:original});
+    });
     console.info("cars.json loaded", { source: this.source, total: this.rawCars.length });
     return this.getRawCars();
   }
@@ -362,10 +372,10 @@ class DataEngine {
     return "new";
   }
   getNewCars() {
-    return this.getRawCars().filter((car) => this.normalizeType(car) === "new");
+    return this.getRawCars().filter((car) => car.catalogVisible !== false && this.normalizeType(car) === "new");
   }
   getUsedCars() {
-    return this.getRawCars().filter((car) => this.normalizeType(car) === "used");
+    return this.getRawCars().filter((car) => car.catalogVisible !== false && this.normalizeType(car) === "used");
   }
 }
 
@@ -660,7 +670,7 @@ const getVehicleTitle = (car = {}) => {
 };
 const getVehicleDescription = (car = {}, type = "new") => type === "used" ? "" : (localized(car.shortDescription) || localized(car.description) || localized(car.descriptionShort) || localized(car.configuration) || t("car.available"));
 const getVehiclePrice = (car = {}) => localized(car.salePriceDisplay || car.fobPriceDisplay || car.fobNanShaUsd || car.price || car.guidePriceDisplay || car.guidePriceRmb || car.fobRange, "Contact for price");
-const getVehicleImage = (car = {}) => cleanPath(localized(car.image || car.mainImage || car.thumbnail || (Array.isArray(car.images) ? car.images[0] : ""), "images/hero/hero-car.jpg"));
+const getVehicleImage = (car = {}) => cleanPath(localized(car.catalogCover || car.image || car.mainImage || car.thumbnail || (Array.isArray(car.images) ? car.images[0] : ""), "images/hero/hero-car.jpg"));
 const getVehicleSlug = (car = {}) => localized(car.slug || car.id) || vehicleInquiry.vehicleSlug?.(car) || fallbackVehicleInquiry.vehicleSlug(car);
 const getVehicleHref = (car = {}) => {
   const detailUrl = localized(car.detailUrl || car.canonicalPath || car.urlPath, "");
@@ -712,7 +722,7 @@ const makeVehicleCard = (car, type = "new") => {
   const year = localized(car.year || car.modelYear, "");
   const title = getVehicleTitle(car);
   const displayModel = normalizeVehicleName(model, brand) || title;
-  const trim = localized(car.cardSubtitle || car.trimEn || car.configuration || car.transmission, "");
+  const trim = localized(car.catalogCaption || car.cardSubtitle || car.trimEn || car.configuration || car.transmission, "");
   const transmission = localized(car.transmission || car.fuel, type === "used" ? "" : "New vehicle");
   const mileage = localized(car.mileage, type === "used" ? "" : "New vehicle");
   const price = getVehiclePrice(car);
@@ -754,7 +764,12 @@ const makeVehicleCard = (car, type = "new") => {
     <div class="vehicle-footer"><div class="price"><small>${escapeHtml(type === "used" ? "Sale Price" : t("car.fob_price"))}</small><strong>${escapeHtml(price)}</strong></div><a class="vehicle-fob-btn js-inquiry-cta" href="#contact" ${quoteAttrs}>Request FOB Quote</a></div>
   `;
   const img = card.querySelector("img");
-  img.addEventListener("error", () => handleImageError(img));
+  img.addEventListener("error", () => {
+    if (car.catalogCover && car.originalCover) {
+      img.addEventListener("error", () => handleImageError(img), {once:true});
+      img.src = "/" + cleanPath(car.originalCover);
+    } else handleImageError(img);
+  }, {once:true});
   const quote = card.querySelector(".vehicle-fob-btn");
   quote.dataset.message = message;
   quote.addEventListener("click", (event) => {

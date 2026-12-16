@@ -232,6 +232,8 @@ https://www.zhongguauto.com/* https://zhongguauto.com/:splat 301!
 /company /company.html 301!
 
 # Public lead collection on Netlify Functions
+/api/admin/vehicles  /.netlify/functions/admin-vehicles  200
+/ops/vehicle-catalog/* /404.html 404!
 /api/admin/assignment /.netlify/functions/admin-assignment 200
 /api/admin/audit  /.netlify/functions/admin-audit  200
 /api/admin/dingtalk-login  /.netlify/functions/admin-dingtalk-login  200
