@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+# Never run against an existing installation, its secrets or its volumes.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ ! -e private && ! -e backups ]]
+export VEHICLE_PORT=18759
+project="vehicle-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$$"
+dc() { docker compose -p "$project" -f compose.yaml "$@"; }
+trap 'dc down -v --remove-orphans' EXIT
+mkdir private backups
+openssl rand -hex 32 > private/vehicle.key
+chmod 400 private/vehicle.key
+sudo chown 17772 private/vehicle.key
+dc up -d --build --wait --wait-timeout 120
+db() { dc exec -T -u postgres db "$@"; }
+sql() { db psql -XAt -v ON_ERROR_STOP=1 -d vehicle_catalog "$@"; }
+python3 seed.py | sql
+python3 seed.py | sql
+sudo --preserve-env=VEHICLE_PORT python3 integration.py
+python3 seed.py | sql
+[[ "$(sql -c "SELECT count(*) FROM catalog.history")" == 1 ]]
+[[ "$(sql -c "SELECT count(*) FROM catalog.vehicle WHERE revision=1")" == 1 ]]
+[[ "$(sql -c "SHOW listen_addresses")" == "" ]]
+[[ "$(sql -c "SELECT has_table_privilege('vehicle_api','catalog.vehicle','delete')")" == f ]]
+[[ "$(sql -c "SELECT has_column_privilege('vehicle_api','catalog.vehicle','source','update')")" == f ]]
+[[ "$(sql -c "SELECT count(*) FROM pg_database WHERE datname NOT IN ('postgres','template0','template1','vehicle_catalog')")" == 0 ]]
+# Restore into a second, empty database inside the disposable test instance.
+dc exec -T backup sh /opt/vehicle-backup.sh once
+db createdb vehicle_restore
+sudo cat backups/verify.dump | db pg_restore --exit-on-error -d vehicle_restore
+for database in vehicle_catalog vehicle_restore; do
+  db psql -XAt -v ON_ERROR_STOP=1 -d "$database" -c '
+    SELECT jsonb_agg(v ORDER BY position) FROM catalog.vehicle v;
+    SELECT jsonb_agg(h ORDER BY id,revision) FROM catalog.history h;' > "$RUNNER_TEMP/$database.txt"
+done
+cmp "$RUNNER_TEMP/vehicle_catalog.txt" "$RUNNER_TEMP/vehicle_restore.txt"
+echo "Restored sources, order, drafts, revisions and history are identical"
+dc stop db api

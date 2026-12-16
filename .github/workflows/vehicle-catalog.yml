@@ -1,0 +1,29 @@
+name: Isolated vehicle catalog
+on:
+  pull_request:
+    paths:
+      - 'ops/vehicle-catalog/**'
+      - 'netlify/functions/admin-vehicles.js'
+      - 'netlify/lib/vehicle-*.js'
+      - 'admin/vehicles.html'
+      - 'tests/vehicle-catalog*'
+      - '.github/workflows/vehicle-catalog.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: bash ops/vehicle-catalog/verify.sh
+      - name: Build and run CRM regressions with vehicle services stopped
+        run: npm run build && npm test && npm run check:site
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium
+      - run: node tests/vehicle-catalog-browser.cjs && node tests/crm-sales-browser.cjs && node tests/public-inquiry-browser.cjs
