@@ -11,7 +11,7 @@ const html=fs.readFileSync("admin/vehicles.html","utf8");
       const rows=checkedRows(published.map(source=>({source,id:source.id,rev:0,draft:{}})));
       let offline=false, saved=0, slow=width===390;
       const errors=[];page.on("pageerror",e=>errors.push(e.message));
-      await page.route("**/*",route=>{
+      await page.route("**/*",async route=>{
         const req=route.request(), path=new URL(req.url()).pathname;
         if(path==="/admin/vehicles.html")return route.fulfill({body:html,contentType:"text/html"});
         if(path==="/api/admin/vehicles"){
