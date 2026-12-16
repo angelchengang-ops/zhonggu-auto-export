@@ -22,11 +22,21 @@ async function gateway(payload) {
   if (url.protocol !== "https:" || url.pathname !== "/vehicle-catalog/v1" ||
       url.search || url.hash || url.username || url.password || !/^[a-f0-9]{64}$/.test(key)) fail(503);
   const body = JSON.stringify(payload);
-  const ts = String(Math.floor(Date.now()/1000));
-  const sig = crypto.createHmac("sha256", key).update(ts + "." + body).digest("hex");
-  const res = await fetch(url, {method:"POST", redirect:"error", signal:AbortSignal.timeout(4500),
-    headers:{"Content-Type":"application/json","X-Time":ts,"X-Signature":sig}, body});
-  if (!res.ok) fail([400,409].includes(res.status) ? res.status : 503);
-  return (await res.json()).data;
+  // A slow NAS transfer must not trigger a second write. Sign each read attempt separately.
+  const list = payload.action === "list";
+  for (let attempt=0; ; attempt++) {
+    const ts = String(Math.floor(Date.now()/1000));
+    const sig = crypto.createHmac("sha256", key).update(ts + "." + body).digest("hex");
+    const retry = list && attempt === 0;
+    try {
+      const res = await fetch(url, {method:"POST", redirect:"error", signal:AbortSignal.timeout(retry ? 9000 : 12000),
+        headers:{"Content-Type":"application/json","Accept-Encoding":"gzip","X-Time":ts,"X-Signature":sig}, body});
+      if (res.ok) return (await res.json()).data;
+      await res.body?.cancel().catch(()=>{});
+      if (!retry || ![502,503,504].includes(res.status)) fail([400,409].includes(res.status) ? res.status : 503);
+    } catch (error) {
+      if (!retry || !["TimeoutError","AbortError","TypeError"].includes(error.name)) throw error;
+    }
+  }
 }
 module.exports = { gateway, checkedRows, project, validate, fail, published, listings };

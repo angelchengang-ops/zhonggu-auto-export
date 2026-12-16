@@ -85,3 +85,24 @@ test("built public cards match the approved listing, in order, without changing 
   }
   assert.deepEqual(JSON.parse(fs.readFileSync("cars.json","utf8")),cars);
 });
+
+test("only catalog reads retry transient failures, never stale versions, authentication failures or writes",async t=>{
+  const env={VEHICLE_CATALOG_URL:"https://vehicle.invalid/vehicle-catalog/v1",VEHICLE_CATALOG_KEY:"a".repeat(64)};
+  const prev=Object.keys(env).map(k=>[k,process.env[k]]), fetch0=global.fetch;
+  t.after(()=>{for(const [k,v] of prev){if(v===undefined)delete process.env[k];else process.env[k]=v;}global.fetch=fetch0;});
+  Object.assign(process.env,env);
+  for (const [action,reason,attempts] of [["list",0,2],["list",503,2],["list",403,1],["list",409,1],["save",0,1],["save",503,1]]){
+    let calls=0;
+    global.fetch=async(url,opts)=>{
+      assert.equal(opts.headers["Accept-Encoding"],"gzip");
+      assert.match(opts.headers["X-Signature"],/^[a-f0-9]{64}$/);
+      if(++calls===2) return Response.json({data:["ok"]});
+      if(!reason)throw new DOMException("slow response","TimeoutError");
+      return new Response(null,{status:reason});
+    };
+    const pending=catalog.gateway({action,actor:"fixture"});
+    if(attempts===2) assert.deepEqual(await pending,["ok"]);
+    else await assert.rejects(pending);
+    assert.equal(calls,attempts);
+  }
+});
