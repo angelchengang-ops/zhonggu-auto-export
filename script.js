@@ -362,10 +362,10 @@ class DataEngine {
     return "new";
   }
   getNewCars() {
-    return this.getRawCars().filter((car) => this.normalizeType(car) === "new");
+    return this.getRawCars().filter((car) => car.catalogVisible !== false && this.normalizeType(car) === "new");
   }
   getUsedCars() {
-    return this.getRawCars().filter((car) => this.normalizeType(car) === "used");
+    return this.getRawCars().filter((car) => car.catalogVisible !== false && this.normalizeType(car) === "used");
   }
 }
 
@@ -660,7 +660,7 @@ const getVehicleTitle = (car = {}) => {
 };
 const getVehicleDescription = (car = {}, type = "new") => type === "used" ? "" : (localized(car.shortDescription) || localized(car.description) || localized(car.descriptionShort) || localized(car.configuration) || t("car.available"));
 const getVehiclePrice = (car = {}) => localized(car.salePriceDisplay || car.fobPriceDisplay || car.fobNanShaUsd || car.price || car.guidePriceDisplay || car.guidePriceRmb || car.fobRange, "Contact for price");
-const getVehicleImage = (car = {}) => cleanPath(localized(car.image || car.mainImage || car.thumbnail || (Array.isArray(car.images) ? car.images[0] : ""), "images/hero/hero-car.jpg"));
+const getVehicleImage = (car = {}) => cleanPath(localized(car.catalogCover || car.image || car.mainImage || car.thumbnail || (Array.isArray(car.images) ? car.images[0] : ""), "images/hero/hero-car.jpg"));
 const getVehicleSlug = (car = {}) => localized(car.slug || car.id) || vehicleInquiry.vehicleSlug?.(car) || fallbackVehicleInquiry.vehicleSlug(car);
 const getVehicleHref = (car = {}) => {
   const detailUrl = localized(car.detailUrl || car.canonicalPath || car.urlPath, "");
@@ -712,7 +712,7 @@ const makeVehicleCard = (car, type = "new") => {
   const year = localized(car.year || car.modelYear, "");
   const title = getVehicleTitle(car);
   const displayModel = normalizeVehicleName(model, brand) || title;
-  const trim = localized(car.cardSubtitle || car.trimEn || car.configuration || car.transmission, "");
+  const trim = localized(car.catalogCaption || car.cardSubtitle || car.trimEn || car.configuration || car.transmission, "");
   const transmission = localized(car.transmission || car.fuel, type === "used" ? "" : "New vehicle");
   const mileage = localized(car.mileage, type === "used" ? "" : "New vehicle");
   const price = getVehiclePrice(car);

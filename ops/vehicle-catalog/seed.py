@@ -11,9 +11,13 @@ BASE = HERE.parents[1] / "cars.json"
 
 def render(data):
     data = data.replace(b"\r\n", b"\n")
-    if hashlib.sha256(data).hexdigest() != "54b721f3b47804f20bd07cf8354a365a227080ed396da48017b79a551f196071":
-        raise ValueError("Baseline differs. Review source before initializing")
     cars = json.loads(data)
+    # Only the managed display overlay is allowed to differ across releases.
+    original = [{k: v for k, v in car.items() if k not in
+                 ("catalogCaption", "catalogCover", "catalogVisible")} for car in cars]
+    normalized = json.dumps(original, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(normalized).hexdigest() != "3f97b1388977e8889e6f1d7fd33721a374d184c85f73124360b1764343a08103":
+        raise ValueError("Baseline differs. Review source before initializing")
     if len({c["id"] for c in cars}) != 48 or len(cars) != 48:
         raise ValueError("Expected unique vehicle IDs")
     script = (HERE / "seed.sql").read_text(encoding="utf8")

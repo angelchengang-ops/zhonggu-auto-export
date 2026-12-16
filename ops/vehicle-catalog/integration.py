@@ -4,12 +4,13 @@ import hashlib
 import hmac
 import json
 import os
+import sys
 from pathlib import Path
 import time
 from urllib import request, error
 
 base = Path(__file__).resolve().parent
-key = (base / 'private/vehicle.key').read_bytes().strip()
+key = sys.stdin.buffer.read().strip()
 cars = json.loads((base.parents[1] / 'cars.json').read_bytes())
 url = 'http://127.0.0.1:' + os.environ['VEHICLE_PORT'] + '/vehicle-catalog/v1'
 

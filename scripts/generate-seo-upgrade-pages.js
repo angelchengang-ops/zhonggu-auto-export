@@ -132,12 +132,12 @@ const staticVehicleCard = (car) => {
   const location = pickText(car.locationDisplay || car.location || '');
   const status = pickText(car.inventoryStatusLabel || car.inventoryStatusDisplay || car.inventoryStatus || car.inventoryBadge || '');
   const year = pickText(car.year || car.modelYear || '');
-  const subtitle = pickText(car.cardSubtitle || car.configuration || car.trimEn || car.transmission || '');
+  const subtitle = pickText(car.catalogCaption || car.cardSubtitle || car.configuration || car.trimEn || car.transmission || '');
   const extraTags = (Array.isArray(car.listingTags) ? car.listingTags : Array.isArray(car.tags) ? car.tags : []).map((item) => pickText(item, '')).filter(Boolean);
   const tags = [...new Set([car.inventoryBadge, status, ...extraTags].map((item) => pickText(item, '')).filter((item) => item && !/ample stock|contact us/i.test(item)))];
   const tagMarkup = tags.length ? `<div class="vehicle-tags">${tags.map((item) => `<span class="vehicle-tag">${escapeHtml(item)}</span>`).join('')}</div>` : '';
   return `<article class="vehicle-card static-vehicle-card" data-vehicle-id="${escapeAttr(car.id || '')}">
-  <a class="vehicle-image" href="${escapeAttr(href)}" aria-label="View ${escapeAttr(title)}"><img src="${escapeAttr(vehicleImage(car))}" alt="${escapeAttr(title)} ${escapeAttr(badge)} for export from China" loading="lazy"><span class="vehicle-badge">${escapeHtml(badge)}</span></a>
+  <a class="vehicle-image" href="${escapeAttr(href)}" aria-label="View ${escapeAttr(title)}"><img src="${escapeAttr(car.catalogCover || vehicleImage(car))}" alt="${escapeAttr(title)} ${escapeAttr(badge)} for export from China" loading="lazy"><span class="vehicle-badge">${escapeHtml(badge)}</span></a>
   <div class="vehicle-body"><p class="vehicle-brand">${escapeHtml(pickText(car.brand, 'Zhonggu Auto Export'))}</p><h3><a href="${escapeAttr(href)}">${escapeHtml(title)}</a></h3><p class="vehicle-subtitle">${escapeHtml(subtitle)}</p><p class="vehicle-meta">${escapeHtml([year && `Year: ${year}`, location, status].filter(Boolean).join(' | '))}</p>${tagMarkup}</div>
   <div class="vehicle-footer"><div class="price"><small>${used ? 'Sale Price' : 'FOB Price'}</small><strong>${escapeHtml(vehiclePrice(car))}</strong></div><a class="vehicle-fob-btn js-inquiry-cta" href="#contact" data-title="${escapeAttr(title)}" data-url="${escapeAttr(href)}" data-vehicle-id="${escapeAttr(car.id || '')}" data-lead-source="${used ? 'used_car_list' : 'vehicle_card'}">Request FOB Quote</a></div>
 </article>`;
@@ -474,8 +474,9 @@ ${contactSection({ heading: 'Get Latest FOB/CIF Price to Algiers', intro: 'Send 
 };
 
 const updateHomeAndListPages = () => {
-  const newCars = cars.filter((car) => !(car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used')));
-  const usedCars = cars.filter((car) => car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used'));
+  const listedCars = cars.filter(car => car.catalogVisible !== false);
+  const newCars = listedCars.filter((car) => !(car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used')));
+  const usedCars = listedCars.filter((car) => car.isUsed === true || String(car.category || car.type || car.condition || '').toLowerCase().includes('used'));
   const newCards = newCars.map(staticVehicleCard).join('\n');
   const usedCardsAll = usedCars.map(staticVehicleCard).join('\n');
   const usedCardsSix = usedCars.slice(0, 6).map(staticVehicleCard).join('\n');

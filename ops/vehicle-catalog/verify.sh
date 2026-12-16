@@ -4,6 +4,12 @@ cd "$(dirname "$0")"
 # Never run against an existing installation, its secrets or its volumes.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ ! -e private && ! -e backups ]]
+# Simulate the NAS directory outside the web checkout, including private backups.
+target=$(mktemp -d "$RUNNER_TEMP/vehicle.XXXXXX")
+mkdir -p "$target/ops/vehicle-catalog"
+cp ../../cars.json "$target/"
+cp compose.yaml Dockerfile .dockerignore schema.sql gateway.py backup.sh seed.sql seed.py integration.py "$target/ops/vehicle-catalog/"
+cd "$target/ops/vehicle-catalog"
 export VEHICLE_PORT=18759
 project="vehicle-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$$"
 dc() { docker compose -p "$project" -f compose.yaml "$@"; }
@@ -17,10 +23,11 @@ db() { dc exec -T -u postgres db "$@"; }
 sql() { db psql -XAt -v ON_ERROR_STOP=1 -d vehicle_catalog "$@"; }
 python3 seed.py | sql
 python3 seed.py | sql
-sudo --preserve-env=VEHICLE_PORT python3 integration.py
+sudo cat private/vehicle.key | python3 integration.py
 python3 seed.py | sql
-[[ "$(sql -c "SELECT count(*) FROM catalog.history")" == 1 ]]
-[[ "$(sql -c "SELECT count(*) FROM catalog.vehicle WHERE revision=1")" == 1 ]]
+sudo cat private/vehicle.key | node "$GITHUB_WORKSPACE/tests/vehicle-catalog-bridge.cjs"
+[[ "$(sql -c "SELECT count(*) FROM catalog.history")" == 2 ]]
+[[ "$(sql -c "SELECT count(*) FROM catalog.vehicle WHERE revision=1")" == 2 ]]
 [[ "$(sql -c "SHOW listen_addresses")" == "" ]]
 [[ "$(sql -c "SELECT has_table_privilege('vehicle_api','catalog.vehicle','delete')")" == f ]]
 [[ "$(sql -c "SELECT has_column_privilege('vehicle_api','catalog.vehicle','source','update')")" == f ]]

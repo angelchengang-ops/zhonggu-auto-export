@@ -1,0 +1,44 @@
+const {requireStaffAdmin,json} = require("./admin-session");
+const catalog = require("../lib/vehicle-catalog");
+const review = require("../lib/vehicle-review");
+const messages = {400:"请核对车辆、封面和展示说明",403:"本环境未开放此操作",404:"未找到车辆",
+  409:"车辆版本或来源已变化，请刷新核对。若已提交审核，请先查看现有申请。",
+  503:"车辆服务暂时不可用，请刷新核对后再操作。"};
+exports.handler = async event => {
+  try {
+    const user = await requireStaffAdmin(event);
+    if (user.statusCode) return user;
+    const actor = user.id;
+    if (event.httpMethod === "GET") {
+      const rows = catalog.checkedRows(await catalog.gateway({action:"list",actor}));
+      return json(200,{rows, reviewEnabled:review.enabled()});
+    }
+    if (event.httpMethod !== "POST") return json(405,{error:"不支持此操作"});
+    const headers = Object.fromEntries(Object.entries(event.headers || {}).map(([k,v])=>[k.toLowerCase(),v]));
+    if (headers.origin !== "https://zhongguauto.com" || headers["x-vehicle-admin"] !== "1" ||
+        !/^application\/json(?:;|$)/i.test(headers["content-type"]||"")) catalog.fail(403);
+    if (event.isBase64Encoded || !event.body || event.body.length>4096) catalog.fail(400);
+    let input;
+    try { input=JSON.parse(event.body); } catch { catalog.fail(400); }
+    const {action,id,rev,draft} = input || {};
+    const car = catalog.published.find(c=>c.id===id);
+    if (!car || !Number.isSafeInteger(rev) || rev<0) catalog.fail(400);
+    if (action==="save") {
+      catalog.validate(car,draft);
+      const result=await catalog.gateway({action,actor,id,rev,draft});
+      if (result?.id!==id || !Number.isSafeInteger(result.rev)) catalog.fail(503);
+      return json(200,result);
+    }
+    if (action==="review") {
+      if (!review.enabled()) catalog.fail(403);
+      const rows=catalog.checkedRows(await catalog.gateway({action:"list",actor}));
+      const item=rows.find(row=>row.id===id);
+      if (item.rev!==rev) catalog.fail(409);
+      return json(200,{number:await review.requestReview(item)});
+    }
+    catalog.fail(400);
+  } catch (error) {
+    const status=Object.hasOwn(messages,error.status) ? error.status : 503;
+    return json(status,{error:messages[status]});
+  }
+};

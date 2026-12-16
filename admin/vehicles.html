@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>车辆管理 | 中谷汽车</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#182b43;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:22px 16px 70px}a{color:#1556a5}h1{font-size:26px;margin:10px 0}h2{font-size:19px;margin:5px 0}p{margin:5px 0;color:#536780}header,nav,article,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}nav{margin:18px 0}input,select,button{font:inherit;background:white;border:1px solid #c7d4e0;padding:9px 12px;border-radius:8px;color:inherit;max-width:100%;min-height:44px}button{cursor:pointer;font-weight:600}button.primary{background:#124d91;color:white;border-color:#124d91}button:disabled{opacity:.48;cursor:default}#query{flex:1;min-width:160px}article,dialog{background:white;border:1px solid #dce5ee;border-radius:14px;padding:16px}article{margin:10px 0}article div{flex:1;min-width:160px;overflow-wrap:anywhere}article img{width:115px;aspect-ratio:1.5;object-fit:cover;border-radius:8px}small{font-size:13px;color:#496985}.warn{color:#a24900}#notice{min-height:24px;font-weight:600}dialog{width:min(550px,96vw);max-height:92dvh;color:inherit;overflow:auto}dialog::backdrop{background:#00193480}label{display:block;margin:12px 0}label input:not([type=checkbox]),select{display:block;width:100%}nav select{width:auto}input[type=checkbox]{min-height:auto;width:18px;height:18px;vertical-align:middle}#preview{display:block;width:100%;height:165px;object-fit:contain;background:#f2f5f9;border-radius:10px}footer{margin-top:18px}#feedback{overflow-wrap:anywhere}#count{font-weight:600}
+@media(max-width:550px){article img{width:78px}article button{width:100%}nav{gap:8px}main{padding:14px 12px}#query{flex-basis:100%}dialog{padding:14px}footer button{flex:auto}}
+</style></head>
+<body><main>
+<header><a href="/admin/">← 返回后台</a><button id="refresh">重新加载</button></header>
+<h1>车辆管理</h1><p id="count">读取车辆目录中…</p>
+<p>保存草稿不会改变官网。提交审核后，需在审核通过并发布成功后才会更新。</p>
+<nav><input type="search" id="query" aria-label="搜索车型" placeholder="搜索品牌、车型、配置或编号">
+<select id="kind" aria-label="车辆类型"><option value="">全部车辆</option><option value="new">新车</option><option value="used">二手车</option></select>
+<select id="filter" aria-label="展示状态"><option value="">全部状态</option><option value="changed">有改动</option><option value="hidden">官网列表隐藏</option></select></nav>
+<div id="notice" role="status"></div><section id="rows"></section>
+<dialog id="editor" aria-labelledby="title"><form id="form">
+<h2 id="title"></h2><p id="info"></p><a id="url" target="_blank" rel="noopener">查看当前官网详情页 ↗</a>
+<label>列表封面<select id="cover"></select></label><img id="preview" alt="列表封面预览">
+<label>列表英文说明（留空沿用原文）<input id="caption" maxlength="160" autocomplete="off"></label>
+<label><input id="visible" type="checkbox"> 在官网车辆列表中展示</label>
+<p>隐藏只影响首页及新车、二手车列表。原详情网址、专题推荐和报价继续保留。</p>
+<p id="feedback" role="status"></p>
+<footer><button type="button" id="close">取消</button><button class="primary" id="save">保存草稿</button><button type="button" id="review" hidden>提交发布审核</button></footer>
+</form></dialog>
+</main><script>
+const el = id=>document.getElementById(id);
+const label = v=>typeof v==="object" ? v?.en||"" : v||"";
+const nameOf = c=>label(c.cardTitle||c.title||c.pageTitle)||[label(c.brand),label(c.model),c.year].filter(Boolean).join(" ");
+const priceOf = c=>label(c.salePriceDisplay||c.fobPriceDisplay||c.fobNanShaUsd||c.price)||"询价";
+const changed = row=>["visible","cover","caption"].some(k=>row.fields[k]!==row.live[k]);
+const picture = (row,cover)=>"/"+(cover||row.car.mainImage||row.car.image||row.images[0]||"").replace(/^\//,"");
+let items=[],current,canReview=false,loading=false;
+async function api(input){
+  const options={cache:"no-store",signal:AbortSignal.timeout(12000)};
+  if(input)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json","X-Vehicle-Admin":"1"},body:JSON.stringify(input)});
+  const r=await fetch("/api/admin/vehicles",options);
+  if(r.status===401){location.replace("/admin/login.html");throw Error("请重新登录");}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.error||"车辆服务不可用，请刷新核对。");
+  return data;
+}
+function render(){
+  const q=el("query").value.trim().toLowerCase(),kind=el("kind").value,filter=el("filter").value;
+  const rows=items.filter(r=>(!kind||r.car.category===kind)&&(!filter||(filter==="changed"?changed(r):!r.live.visible))&&
+    [r.id,nameOf(r.car),label(r.car.brand),label(r.car.model),label(r.car.configuration),label(r.car.trimEn)].join(" ").toLowerCase().includes(q));
+  const n=items.filter(r=>r.car.category==="new").length;
+  el("count").textContent="共 "+items.length+" 条 · 新车 "+n+" · 二手车 "+(items.length-n)+" · 当前显示 "+rows.length;
+  el("rows").replaceChildren(...rows.map(r=>{
+    const a=document.createElement("article");
+    a.innerHTML='<img loading="lazy" alt=""><div><small></small><h2></h2><p></p><small></small></div><button>查看与编辑</button>';
+    const c=r.car;
+    a.querySelector("img").src=picture(r,r.fields.cover);
+    a.querySelector("h2").textContent=nameOf(c);
+    a.querySelector("p").textContent=r.fields.caption||label(c.cardSubtitle||c.configuration||c.trimEn);
+    const [tag,state]=a.querySelectorAll("small");
+    tag.textContent=(c.category==="new"?"新车":"二手车")+" · "+priceOf(c);
+    state.textContent=(r.live.visible?"官网列表展示":"官网列表隐藏")+(changed(r)?" · 草稿有改动":"")+" · 版本 "+r.rev;
+    if(changed(r))state.className="warn";
+    a.querySelector("button").onclick=()=>edit(r);
+    return a;
+  }));
+}
+async function load(message=""){
+  if(loading)return;
+  loading=true;el("refresh").disabled=true;el("notice").textContent="正在加载…";
+  try{const data=await api();items=data.rows;canReview=data.reviewEnabled;render();el("notice").textContent=message;}
+  catch(e){items=[];el("rows").replaceChildren();el("count").textContent="车辆目录未加载";el("notice").textContent=e.message;}
+  finally{loading=false;el("refresh").disabled=false;}
+}
+function edit(r){
+  current=r;el("title").textContent=nameOf(r.car);el("info").textContent="现有报价 "+priceOf(r.car)+" · 草稿版本 "+r.rev;
+  el("url").href="/"+(r.car.canonicalPath||r.car.urlPath||r.id+".html").replace(/^\//,"");
+  el("caption").value=r.fields.caption;el("visible").checked=r.fields.visible;
+  el("cover").replaceChildren(new Option("沿用原封面",""),...r.images.map((src,i)=>new Option("图 "+(i+1)+" · "+src.split("/").pop(),src)));
+  el("cover").value=r.fields.cover;
+  el("feedback").textContent=canReview?"":"当前仅可保存草稿，发布审核已关闭。";
+  el("review").hidden=!canReview||!changed(r);update();el("editor").showModal();
+}
+function fields(){return {caption:el("caption").value.trim(),cover:el("cover").value,visible:el("visible").checked};}
+function update(){
+  const data=fields();el("preview").src=picture(current,data.cover);
+  el("review").disabled=Object.keys(data).some(k=>current.fields[k]!==data[k]);
+}
+async function send(action){
+  const {id,rev}=current;
+  el("editor").querySelectorAll("button,input,select").forEach(b=>b.disabled=true);
+  el("feedback").textContent="正在处理…";
+  try{
+    const out=await api({action,id,rev,...(action==="save"?{draft:fields()}:{})});
+    el("editor").close();
+    await load(action==="save"?"草稿已保存，官网保持原样。":"已提交审核 #"+out.number+"，尚未发布。");
+  }catch(e){el("feedback").textContent=e.message;}
+  finally{el("editor").querySelectorAll("button,input,select").forEach(b=>b.disabled=false);update();}
+}
+el("form").oninput=update;el("form").onsubmit=e=>{e.preventDefault();send("save");};
+el("close").onclick=()=>el("editor").close();
+el("editor").oncancel=e=>{if(el("close").disabled)e.preventDefault();};
+el("review").onclick=()=>{if(confirm("仅提交当前车辆的已保存版本进行审核？"))send("review");};
+el("refresh").onclick=()=>load();
+for(const k of ["query","kind","filter"])el(k).oninput=render;
+load();
+</script></body></html>
