@@ -1,4 +1,5 @@
 """Vehicle-only gateway. PostgreSQL peer authentication over a private socket."""
+import gzip
 import hashlib
 import hmac
 import json
@@ -81,6 +82,11 @@ class Handler(BaseHTTPRequestHandler):
         raw = json.dumps({"data": result}, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        accepted = self.headers.get("Accept-Encoding", "").lower().split(",")
+        if isinstance(result, list) and any(enc.strip() == "gzip" for enc in accepted):
+            raw = gzip.compress(raw, compresslevel=4)
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()

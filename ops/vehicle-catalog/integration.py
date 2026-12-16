@@ -1,5 +1,6 @@
 """Disposable CI only. Public vehicle data, no production credentials."""
 import concurrent.futures
+import gzip
 import hashlib
 import hmac
 import json
@@ -15,13 +16,21 @@ cars = json.loads((base.parents[1] / 'cars.json').read_bytes())
 url = 'http://127.0.0.1:' + os.environ['VEHICLE_PORT'] + '/vehicle-catalog/v1'
 
 
-def call(action='list', *, secret=key, offset=0, **data):
+def call(action='list', *, secret=key, offset=0, compressed=False, **data):
     raw = json.dumps(dict(action=action, actor="ci_vehicle", **data)).encode()
     stamp = str(int(time.time()) + offset)
     sig = hmac.new(secret, stamp.encode()+b'.'+raw, hashlib.sha256).hexdigest()
     try:
         req = request.Request(url, data=raw, headers={'X-Time': stamp, 'X-Signature': sig})
+        if compressed:
+            req.add_header("Accept-Encoding", "gzip")
         with request.urlopen(req, timeout=5) as res:
+            if compressed:
+                assert res.headers.get('Content-Encoding') == 'gzip'
+                packed = res.read()
+                decoded = gzip.decompress(packed)
+                assert len(packed) < len(decoded)
+                return res.status, json.loads(decoded)['data']
             return res.status, json.load(res)['data']
     except error.HTTPError as exc:
         return exc.code, None
@@ -38,6 +47,7 @@ for _ in range(30):
 else:
     raise RuntimeError('gateway unavailable')
 assert [r['source'] for r in rows] == cars
+assert call(compressed=True) == (200, rows)
 assert call(secret=b'invalid')[0] == call(offset=-120)[0] == 403
 item = rows[0]
 fields = dict(visible=False, cover=cars[0]['images'][0], caption='Isolated test')
