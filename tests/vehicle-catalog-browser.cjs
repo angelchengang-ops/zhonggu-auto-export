@@ -9,13 +9,17 @@ const html=fs.readFileSync("admin/vehicles.html","utf8");
     for(const width of [390,1280]){
       const page=await browser.newPage({viewport:{width,height:844}});
       const rows=checkedRows(published.map(source=>({source,id:source.id,rev:0,draft:{}})));
-      let offline=false, saved=0;
+      let offline=false, saved=0, slow=width===390;
       const errors=[];page.on("pageerror",e=>errors.push(e.message));
-      await page.route("**/*",route=>{
+      await page.route("**/*",async route=>{
         const req=route.request(), path=new URL(req.url()).pathname;
         if(path==="/admin/vehicles.html")return route.fulfill({body:html,contentType:"text/html"});
         if(path==="/api/admin/vehicles"){
           if(offline)return route.fulfill({status:503,json:{error:"车辆服务不可用"}});
+          if(req.method()==="GET" && slow){
+            slow=false;
+            await new Promise(resolve=>setTimeout(resolve,12500));
+          }
           if(req.method()==="GET")return route.fulfill({json:{rows,reviewEnabled:false}});
           const {id,rev,action,draft}=req.postDataJSON();
           assert.equal(action,"save");assert.equal(rev,0);
@@ -26,7 +30,13 @@ const html=fs.readFileSync("admin/vehicles.html","utf8");
         return route.abort();
       });
       await page.goto("https://vehicle.invalid/admin/vehicles.html");
+      if(width===390){
+        await page.getByText("正在从车辆库读取最新数据",{exact:false}).waitFor({timeout:9000});
+        assert(await page.isDisabled("#refresh"));
+      }
       await page.waitForFunction(()=>document.querySelectorAll("article").length===48);
+      assert(await page.isEnabled("#refresh"));
+      assert.equal(await page.locator("#notice").innerText(),"");
       const fits=()=>page.evaluate(()=>[document.documentElement,...document.querySelectorAll("dialog[open]")].every(n=>n.scrollWidth<=n.clientWidth+1));
       assert(await fits());
       await page.selectOption("#kind","used");assert.equal(await page.locator("article").count(),11);
