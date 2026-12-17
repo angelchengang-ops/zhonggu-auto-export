@@ -46,6 +46,7 @@ if fixture < schema.sql 2>"$target/expected-rejection"; then exit 1; fi
 grep -q 'Wrong target database' "$target/expected-rejection"
 [[ "$(fixture -c "SELECT count(*) FROM pg_namespace WHERE nspname='catalog'")" == 0 ]]
 [[ "$(sql -c "SELECT count(*) FROM pg_namespace WHERE nspname='crm'")" == 0 ]]
+sql < schema.sql
 sudo cat private/vehicle.key | python3 integration.py
 python3 seed.py | sql
 sudo cat private/vehicle.key | node "$GITHUB_WORKSPACE/tests/vehicle-catalog-bridge.cjs"
@@ -62,6 +63,8 @@ sudo cat backups/verify.dump | db pg_restore --exit-on-error -d vehicle_restore
 for database in vehicle_catalog vehicle_restore; do
   db psql -XAt -v ON_ERROR_STOP=1 -d "$database" -c '
     SELECT jsonb_agg(v ORDER BY position) FROM catalog.vehicle v;
+    SELECT jsonb_agg(e ORDER BY id) FROM catalog.edition e;
+    SELECT jsonb_agg(j ORDER BY sequence) FROM catalog.journal j;
     SELECT jsonb_agg(h ORDER BY id,revision) FROM catalog.history h;' > "$RUNNER_TEMP/$database.txt"
 done
 cmp "$RUNNER_TEMP/vehicle_catalog.txt" "$RUNNER_TEMP/vehicle_restore.txt"
