@@ -25,7 +25,7 @@ async function notify(event,lead,{defer=false}={}){
   const member=await staff(event,lead.assignedTo);
   if(!member?.dingUserId)return {state:"unbound"};
   const store=await openAssignmentStore(event);
-  const binding={version:lead.assignmentVersion,staff:lead.assignedTo,recipient:member.dingUserId,origin:cardOrigin(event)};
+  const binding={version:lead.assignmentVersion,staff:lead.assignedTo,recipientName:member.name||member.username,recipient:member.dingUserId,origin:cardOrigin(event)};
   const result=await createOutbox(store).enqueue(lead,binding,{defer});
   if(defer && result.created)return {ref:result.ref,state:"queued"};
   return status(store,defer ? result.ref : result);

@@ -76,19 +76,31 @@ function createOutbox(store, transport = ding, now = Date.now, resolveReminder) 
         next = failedAttempt(sending, "authentication");
       }
       if (token) {
-        let sendingRequest=false;
+        let sendingRequest=false, archiveFailed=false;
         try {
           const binding=sending.assignment;
           const reminder=sending.reminder && await resolveReminder(key);
           const current = !binding || await require("./crm-assignment").isCurrent(sending.lead.id,binding);
+          const beforeSend=async card=>{
+            try {
+              await require("./dingtalk-history").record(store,key,sending.attempts,now(),card,
+                reminder?.recipientName || binding?.recipientName || (binding||reminder?"接收员工":"管理员"),
+                reminder?"跟进通知":binding?"客户分配":"新询盘");
+            } catch (error) {
+              archiveFailed=true;
+              throw error;
+            }
+          };
           sendingRequest=true;
-          const outcome = sending.reminder ? (reminder ? await transport.notifyReminder(reminder,token) : {obsolete:true}) :
-            !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin) : await transport.notifyInquiry(sending.lead, token, key);
+          const outcome = sending.reminder ? (reminder ? await transport.notifyReminder(reminder,token,beforeSend) : {obsolete:true}) :
+            !current ? {obsolete:true} : binding ? await transport.notifyAssignment(sending.lead,token,key,binding.recipient,binding.origin,beforeSend) : await transport.notifyInquiry(sending.lead, token, key, beforeSend);
           next = outcome.obsolete ? finish(sending,"failed","assignment changed") : outcome.rejected
             ? failedAttempt(sending, "rejected")
             : { ...sending, ...(reminder && {reminderTarget:reminder.target}), state: "accepted", taskId: outcome.taskId, acceptedAt: now(), due: now() + minute };
         } catch {
-          next = sending.reminder && !sendingRequest ? failedAttempt(sending,"recheck") :
+          // No external request has been made on an archive failure. Unknown send results must never be retried.
+          next = archiveFailed ? failedAttempt(sending,"history") :
+            sending.reminder && !sendingRequest ? failedAttempt(sending,"recheck") :
             finish(sending, "uncertain", "no send receipt");
         }
       }

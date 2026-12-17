@@ -64,7 +64,13 @@ async function identifyWebMember(code) {
 
 async function identifyInboxOwner(code) { return await identifyMember(code) === recipient; }
 
-async function notifyInquiry(lead, token) {
+// Archive only the rendered action card. Never pass the authenticated endpoint to storage.
+async function sendCard(endpoint, payload, beforeSend) {
+  if (beforeSend) await beforeSend(payload.msg.action_card);
+  return post(endpoint, payload, AbortSignal.timeout(5000));
+}
+
+async function notifyInquiry(lead, token, ref, beforeSend) {
   const phone = String(lead.whatsapp || "");
   const selfEntry = lead.sourceChannel === "sales_self_entry";
   const username = /^@?(?=[a-z0-9._]*[a-z])[a-z0-9._]{3,35}$/i.test(String(lead.whatsappUsername||"")) ? lead.whatsappUsername : "";
@@ -96,7 +102,7 @@ async function notifyInquiry(lead, token) {
   ];
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
   endpoint.searchParams.set("access_token", token);
-  const result = await post(endpoint, {
+  const result = await sendCard(endpoint, {
     agent_id: agentId,
     userid_list: recipient,
     to_all_user: false,
@@ -109,7 +115,7 @@ async function notifyInquiry(lead, token) {
         single_url: "https://zhongguauto.com/admin/inquiries.html?inquiry=" + encodeURIComponent(lead.id)
       }
     }
-  }, AbortSignal.timeout(5000));
+  }, beforeSend);
 
   if (result.errcode === 0 && result.task_id) return { taskId: result.task_id };
   if (!result.task_id && Number.isInteger(result.errcode) && result.errcode !== 0) {
@@ -141,22 +147,22 @@ async function deliveryResult(token, taskId, target = recipient) {
   return "pending";
 }
 
-async function notifyAssignment(lead, token, ref, target, origin) {
+async function notifyAssignment(lead, token, ref, target, origin, beforeSend) {
   const endpoint = new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
   endpoint.searchParams.set("access_token",token);
-  const result = await post(endpoint,{agent_id:agentId,userid_list:target,to_all_user:false,msg:{msgtype:"action_card",action_card:{title:"有一条询盘分配给你",markdown:["### 有一条询盘分配给你","国家："+cardText(lead.country,60),"车型："+cardText(lead.vehicle,100),"编号："+cardText(lead.id,100), ...(lead.needsCountryCode ? ["客户留了 WhatsApp，请点开核对国际区号。"] : [])].join("\n\n"),single_title:"查看这条询盘",single_url:origin + "/admin/assigned.html?ref=" + ref}}},AbortSignal.timeout(5000));
+  const result = await sendCard(endpoint,{agent_id:agentId,userid_list:target,to_all_user:false,msg:{msgtype:"action_card",action_card:{title:"有一条询盘分配给你",markdown:["### 有一条询盘分配给你","国家："+cardText(lead.country,60),"车型："+cardText(lead.vehicle,100),"编号："+cardText(lead.id,100), ...(lead.needsCountryCode ? ["客户留了 WhatsApp，请点开核对国际区号。"] : [])].join("\n\n"),single_title:"查看这条询盘",single_url:origin + "/admin/assigned.html?ref=" + ref}}}, beforeSend);
   if(result.errcode===0 && result.task_id) return {taskId:result.task_id};
   if(Number.isInteger(result.errcode) && result.errcode!==0 && !result.task_id) return {rejected:true};
   throw Error("通知送达情况待确认");
 }
-async function notifyReminder(card,token){
+async function notifyReminder(card,token,beforeSend){
   const endpoint=new URL("https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2");
   endpoint.searchParams.set("access_token",token);
   const action_card={title:card.title,markdown:["### "+card.title,...card.lines].join("\n\n"),
     single_title:card.link==="crm_tasks_due"?"查看待办客户":"查看客户",
     single_url:"https://zhongguauto.com/admin/assigned.html?inquiry="+encodeURIComponent(card.link)};
-  const result=await post(endpoint,{agent_id:agentId,userid_list:card.target,to_all_user:false,
-    msg:{msgtype:"action_card",action_card}},AbortSignal.timeout(5000));
+  const result=await sendCard(endpoint,{agent_id:agentId,userid_list:card.target,to_all_user:false,
+    msg:{msgtype:"action_card",action_card}}, beforeSend);
   if(result.errcode===0 && result.task_id)return {taskId:result.task_id};
   if(Number.isInteger(result.errcode)&&result.errcode!==0&&!result.task_id)return {rejected:true};
   throw new Error("Unknown reminder receipt");

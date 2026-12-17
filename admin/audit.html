@@ -1,8 +1,38 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>操作日志 | 中谷后台</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182738;font:15px/1.55 system-ui,sans-serif}main{max-width:1100px;margin:30px auto;padding:0 16px}a{color:#135c84}section{background:white;border:1px solid #d9e2e9;border-radius:10px;margin:16px 0;padding:18px}h1{margin-bottom:4px}h2{font-size:18px}form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}label{display:grid;gap:3px}input,button{font:inherit;padding:6px 9px}button{cursor:pointer}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e5ebef;vertical-align:top}th{white-space:nowrap}td:last-child{min-width:150px;overflow-wrap:anywhere}.alert{color:#9b3600;font-weight:bold}summary{cursor:pointer;font-weight:600}small{color:#526172}</style></head>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182738;font:15px/1.55 system-ui,sans-serif}main{max-width:1100px;margin:30px auto;padding:0 16px}a{color:#135c84}section{background:white;border:1px solid #d9e2e9;border-radius:10px;margin:16px 0;padding:18px}h1{margin-bottom:4px}h2{font-size:18px}form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}label{display:grid;gap:3px}input,button{font:inherit;padding:6px 9px}button{cursor:pointer}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e5ebef;vertical-align:top}th{white-space:nowrap}td:last-child{min-width:150px;overflow-wrap:anywhere}.alert{color:#9b3600;font-weight:bold}summary{cursor:pointer;font-weight:600}small{color:#526172}
+#dingLog{border-top:3px solid #146a77}
+#dingLog summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#dingLog>summary{color:#115364;font-size:17px;justify-content:space-between}
+#dingLog summary:after{content:"展开 ▾";font-size:13px;color:#456577;margin-left:auto}
+#dingLog[open]>summary:after,#dingLog details[open]>summary:after{content:"收起 ▴"}
+#dingLog form{margin-top:14px}
+#dingLog label,#dingLog input,#dingLog select{min-width:0;max-width:100%}
+#dingLog select,#dingLog input,#dingLog button{border:1px solid #bccdd4;border-radius:6px;padding:8px;font:inherit;background:white}
+#dingLog button{color:white;background:#105c68;border-color:#105c68;padding-inline:18px}
+#dingEntries details{border-top:1px solid #dee7eb;padding:14px 0;overflow-wrap:anywhere}
+#dingEntries time{color:#526172;font:14px ui-monospace,monospace}
+#dingEntries b{background:#eaf1f6;color:#255372;border-radius:5px;padding:2px 8px;font-size:13px}
+#dingEntries .delivered{color:#116448;background:#e1f4eb}
+#dingEntries .failed,#dingEntries .uncertain{color:#973812;background:#fff0e3}
+#dingEntries pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#f5f8fa;font:inherit;border-radius:8px}
+#dingMessage{color:#456577;margin:12px 0}
+@media(max-width:560px){main{padding:0 10px}section{padding:12px}form label,form input{max-width:100%;min-width:0}#dingLog form{display:grid;grid-template-columns:1fr 1fr}#dingEntries strong{width:100%}}
+</style></head>
 <body><main><a href="/admin/">返回后台</a><h1>操作日志</h1><small>时间均为北京时间</small>
+<details id="dingLog" hidden style="background:white;border-radius:10px;margin:16px 0;padding:16px">
+<summary>钉钉发送记录</summary>
+<form id="dingForm">
+<label>发送日期<input type="date" id="dingDate" required></label>
+<label>接收人<input type="search" id="dingName" placeholder="姓名"></label>
+<label>送达状态<select id="dingState"><option value="">全部状态</option></select></label>
+<button>查询 / 刷新</button>
+</form>
+<p id="dingMessage" role="status"></p>
+<div id="dingEntries"></div>
+<small>仅记录功能上线后发起的通知。展开可查看完整正文。已送达不代表已读。</small>
+</details>
 <section><details id="pendingBox"><summary id="pendingTitle">已分配、待首次跟进</summary><div class="scroll"><table><thead><tr><th>询盘编号</th><th>负责人</th><th>车型</th><th>收到时间</th></tr></thead><tbody id="pending"></tbody></table></div></details></section>
 <section><form id="filters"><label>日期<input type="date" id="date" required></label><label>员工<input id="employee" type="search"></label><label>操作<input id="kind" type="search" placeholder="例如：导出"></label><label>询盘编号<input id="target" type="search"></label><button>查询</button></form>
 <p id="notice" role="status"></p><div class="scroll"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>对象</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
@@ -58,5 +88,54 @@ async function pending(){
     for(const p of data.pending)row(el("pending"),[p.id,p.assigned,p.vehicle,format(p.created)]);
   }catch(error){el("pendingTitle").textContent="待首次跟进 · "+error.message;}
 }
-load();pending();
+const labels={delivered:"已送达",accepted:"待回执",sending:"发送中",failed:"发送失败",uncertain:"结果待确认"};
+const panel=el("dingLog");
+let requestId=0;
+function addText(parent,type,value,style=""){
+  const node=document.createElement(type);
+  node.textContent=value;node.className=style;parent.append(node);return node;
+}
+function addCard(item){
+  const card=document.createElement("details"),head=document.createElement("summary");
+  card.append(head);
+  addText(head,"time",format(item.time).split(" ").pop());
+  addText(head,"span",item.recipient);
+  addText(head,"b",labels[item.state]||labels.uncertain,item.state);
+  addText(head,"strong",item.title);
+  const when=item.finishedAt?(item.state==="delivered"?" · 送达确认 ":" · 状态更新 ")+format(item.finishedAt):"";
+  addText(card,"p",item.kind+" · 发起发送 "+format(item.time)+when+" · 第 "+item.attempt+" 次尝试");
+  addText(card,"pre",item.body);
+  addText(card,"small","卡片按钮  "+item.button);
+  el("dingEntries").append(card);
+}
+async function notifications(){
+  const ticket=++requestId,box=el("dingEntries"),msg=el("dingMessage");
+  const name=el("dingName").value.trim().toLowerCase(),state=el("dingState").value;
+  const q=new URLSearchParams({notifications:"1",date:el("dingDate").value});
+  box.replaceChildren();msg.textContent="正在读取通知…";
+  try{
+    let data;
+    do{
+      data=await read(q);
+      if(ticket!==requestId)return;
+      for(const entry of data.entries){
+        if((!state||entry.state===state)&&entry.recipient.toLowerCase().includes(name))addCard(entry);
+      }
+      if(data.after)q.set("after",data.after);
+    }while(data.after);
+    msg.textContent=box.childElementCount?"共 "+box.childElementCount+" 条发送记录":"没有符合条件的发送记录";
+  }catch(error){if(ticket===requestId){box.replaceChildren();msg.textContent=error.message;}}
+}
+async function setupNotifications(){
+  try{
+    const res=await fetch("/api/admin/me",{cache:"no-store"});
+    if(!res.ok||(await res.json()).user?.role!=="admin")return;
+    el("dingDate").value=el("date").value;
+    for(const [v,label] of Object.entries(labels))el("dingState").add(new Option(label,v));
+    el("dingForm").onsubmit=e=>{e.preventDefault();notifications()};
+    panel.ontoggle=()=>{if(panel.open)notifications();else{requestId++;el("dingEntries").replaceChildren()}};
+    panel.hidden=false;
+  }catch{ /* No private records without a verified role. */ }
+}
+load();pending();setupNotifications();
 </script></body></html>
