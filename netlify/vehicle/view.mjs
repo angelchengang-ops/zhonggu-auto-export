@@ -18,11 +18,12 @@ function schema(r){
 }
 function page(r,shell,lang="en"){
   const c=r.content;
+  lang=["en","fr","es","ar","ru"].includes(lang)?lang:"en";
   const name=esc(r.title), price=esc(r.label), url=abs+r.path;
   const summary=r.listed?esc(c.seo||c[lang]||c.description):"This vehicle is currently unavailable.";
   const footer=shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>/g,tag=>!r.listed?"":tag.replace(/href="([^"]+)"/,(_,base)=>
     'data-vehicle="'+name+'" href="'+base+'?text='+encodeURIComponent("Please confirm the current quotation and availability for "+r.title+"\n"+url)+'"'));
-  const head=shell.assets+'<title>'+name+' | Zhonggu Auto</title><link rel="canonical" href="'+url+'">'+
+  const head=shell.assets.replace('<html lang="en">','<html lang="'+lang+'"'+(lang==="ar"?' dir="rtl"':'')+'>')+'<title>'+name+' | Zhonggu Auto</title><link rel="canonical" href="'+url+'">'+
     '<meta name="description" content="'+summary+'"><meta property="og:title" content="'+name+'"><meta property="og:description" content="'+summary+'">'+
     (c?'<meta property="og:image" content="'+abs+'/'+esc(c.cover)+'">':'')+schema(r)+'</head>';
   const start=head+'<body class="vehicle-detail-page seo-page" data-vehicle-id="'+r.id+'" data-vehicle-name="'+name+
@@ -68,10 +69,12 @@ export function view({base,shell},feed){
     return items.filter(r=>r.listed).map(r=>{
       const raw=map.get(r.id)||{},c=r.content;
       const row=JSON.parse(revise(JSON.stringify(raw),r.id));
+      for(const k of ["guidePriceRmb","guidePriceDisplay","guidePrice"])if(k in raw)row[k]=raw[k];
       if(c)Object.assign(row,{brand:c.brand,model:c.model,year:c.year,trimEn:c.trim,configuration:c.trim,
         title:{en:c.title},cardTitle:c.title,catalogCaption:c.caption,description:{en:c.description,ar:c.ar,es:c.es,ru:c.ru,fr:c.fr},
         image:c.cover,mainImage:c.cover,images:c.photos,catalogCover:c.cover,cardSubtitle:c.caption,detailSpecs:c.specs,metaDescription:c.seo});
       if(r.stock!=="unknown")Object.assign(row,{inventoryStatusDisplay:stock[r.stock],inventoryStatusLabel:stock[r.stock],inventoryBadge:stock[r.stock],inventoryStatus:r.stock,supplyMode:stock[r.stock],filterTags:[]});
+      if(r.path.startsWith('/vehicles/'))row.isUsed=r.category==="used";
       return {...row,id:r.id,category:r.category,type:r.category==="new"?"New Car":"Used Car",canonicalPath:r.path,
         catalogVisible:true,price:r.label,priceLabel:label(r),salePriceDisplay:r.label,salePriceDisplayZh:r.label,
         salePriceUsd:r.offer.currency==="USD"?r.offer.amount:null,priceCurrency:r.offer.currency,
@@ -80,7 +83,7 @@ export function view({base,shell},feed){
   }
   function html(source,path,lang){
     const detail=byPath.get(path)||byId.get(source.match(/<body[^>]*data-vehicle-id="([^"]+)"/)?.[1]);
-    if(detail&&(!detail.listed||detail.content))return page(detail,shell,lang);
+    if(detail&&(!detail.listed||detail.customPage||detail.path.startsWith('/vehicles/')))return page(detail,shell,lang);
     // Protect per-SKU cards before handling unscoped references on landing pages.
     const cards=[];
     let result=source.replace(/<article\b[^>]*>[\s\S]*?<\/article>/gi,block=>{
@@ -114,9 +117,25 @@ export function view({base,shell},feed){
     });
     result=result.replace(/<a\b[^>]*href="(\/[^"]+)"[^>]*>[\s\S]*?<\/a>/gi,(a,path)=>byPath.get(path)?.listed===false?"":a);
     if(detail){
+      if(detail.content){
+        result=result.replace(/(<img\b[^>]*data-gallery-main[^>]*src=")[^"]+"/gi,(_,p)=>p+"/"+esc(detail.content.cover)+'"')
+          .replace(/(<meta\b[^>]*(?:og:image|twitter:image)[^>]*content=")[^"]+"/gi,(_,p)=>p+abs+"/"+esc(detail.content.cover)+'"');
+      }
+      if(detail.stock!=="unknown"){
+        result=result.replace(/(<small>Inventory Status<\/small><strong>).*?<\/strong>/gi,(_,p)=>p+esc(stock[detail.stock])+"</strong>");
+        if(detail.stock==="order")result=result.replace(/Ready Stock|In Stock|Batch inventory available/gi,stock.order);
+      }
       result=result.replace(/(data-vehicle-price="|name="sale_price" value="|data-price=")[^"]*"/g,(_,p)=>p+esc(detail.label)+'"')
         .replace("</head>",schema(detail)+"</head>")
         .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+esc(badge(detail))+'</p>');
+    }
+    // Discovery and non-JS fallback for new records. The existing grid renderer
+    // replaces these, in the same order, after /cars.json becomes available.
+    const category=path==="/used-cars.html"?"used":path==="/new-cars.html"?"new":null;
+    if(category){
+      const extra=items.filter(r=>r.listed&&r.category===category&&r.path.startsWith("/vehicles/")).map(r=>
+        '<article class="vehicle-card static-vehicle-card" data-vehicle-id="'+r.id+'"><a class="vehicle-image" href="'+r.path+'"><img src="/'+esc(r.content.cover)+'" alt="'+esc(r.title)+'"></a><div class="vehicle-body"><h3><a href="'+r.path+'">'+esc(r.title)+'</a></h3><p>'+esc(r.content.caption)+'</p><strong>'+esc(r.label)+'</strong></div></article>').join("");
+      result=result.replace(/(<div class="vehicle-grid[^>]*>)/,(_,p)=>p+extra);
     }
     return result.replace(/<!--v2-card-(\d+)-->/g,(_,n)=>cards[n]||"");
   }

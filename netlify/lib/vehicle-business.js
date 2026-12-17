@@ -110,7 +110,11 @@ function transition(rows,b,actor,previous){
       r.state=action==="reject"?"returned":"draft"; r.note=reason;break;
     case "approve":
       check(r.state==="pending"&&r.draft,409);
-      if(!r.live)r.listed=!["paused","sold"].includes(r.stock);
+      if(!r.live){check(!r.offer.until||r.offer.until>=today(),409);r.listed=!["paused","sold"].includes(r.stock);}
+      // A cover/caption approval must preserve the extended legacy specification page.
+      r.customPage=!!r.customPage||!r.live||Object.keys(r.draft).some(k=>
+        !["cover","photos","caption"].includes(k)&&r.live[k]!==r.draft[k])||
+        r.draft.photos.slice().sort().join("|")!==r.live.photos.slice().sort().join("|");
       r.live=r.draft; r.draft=null;r.state="clean";r.edited=true; r.note="";
       break;
     default:fail(400);
@@ -129,6 +133,6 @@ function project(r,now=Date.now()){
   const label=offer.amount?(r.priced||!r.original?(offer.currency==="USD"?"US$":"RMB ")+offer.amount.toLocaleString("en-US"):r.original):"Price on request";
   const c=r.live;
   return {id,path:pathFor(id),listed,stock,offer,label,category:c.category,title:c.title,
-    content:r.edited?content(c):null};
+    customPage:!!r.customPage,content:r.edited?content(c):null};
 }
 module.exports={initial,transition,unpack,project,price,content,today,pathFor,check};

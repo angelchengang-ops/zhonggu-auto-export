@@ -11,6 +11,21 @@ const guidePages = new Set([...Object.keys(guides), ...Object.keys(links)].map(k
 for (const file of guidePages) assert.ok(pages.includes(file), file);
 const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8"};
 (async()=>{
+ let live;
+ if(process.env.MOCK_CATALOG_VIEW==="1"){
+   const core=require("../netlify/lib/vehicle-business");
+   const {published}=require("../netlify/lib/vehicle-catalog");
+   const {rows}=core.unpack([0,[],published.map(source=>({id:source.id,source,draft:{},rev:0}))]);
+   const {view}=await import("../netlify/vehicle/view.mjs");
+   const site=(await import("../netlify/vehicle/shell.mjs")).default;
+   const b=rows.find(r=>r.id==="used-bestune-b70-2022");
+   b.offer.amount=6800;b.priced=true;
+   const items=rows.map(r=>core.project(r));
+   items.push(core.project({...b,id:"fixture-49",edited:true,customPage:true,live:{...b.live,model:"Test",title:"Test 49"}}));
+   live=view(site,{items});
+   pages.push("vehicles/fixture-49.html");
+   console.log("Public forms with isolated dynamic vehicle responses and a 49th listing");
+ }
  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
  let checked=0;const failures=[];
  try{
@@ -24,8 +39,11 @@ const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; ch
      if(url.origin!==origin)return route.abort();
      if(url.pathname.startsWith("/api/"))return route.fulfill({status:200,contentType:"application/json",body:"{}"});
      if(["image","font","media"].includes(req.resourceType()))return route.abort();
+     if(live&&url.pathname==="/cars.json")return route.fulfill({json:live.cars(require("../cars.json"))});
+     if(live&&url.pathname==="/vehicles/fixture-49.html")return route.fulfill({contentType:mime[".html"],body:live.html("",url.pathname)});
      const file=path.resolve(root,"."+decodeURIComponent(url.pathname));
      if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:""});
+     if(live&&file.endsWith(".html"))return route.fulfill({contentType:mime[".html"],body:live.html(fs.readFileSync(file,"utf8"),url.pathname)});
      return route.fulfill({contentType:mime[path.extname(file)]||"application/octet-stream",body:fs.readFileSync(file)});
     });
     while(queue.length){

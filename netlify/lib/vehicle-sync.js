@@ -107,8 +107,9 @@ async function quote(body,event,load=cached){
     feed=await Promise.race([load(event),new Promise(resolve=>{timer=setTimeout(resolve,1300)})]);
   }catch{}finally{clearTimeout(timer)}
   const item=feed?.items.find(r=>r.id===id);
+  if(item&&!item.listed)return {conflict:"This vehicle is unavailable. Please choose another model."};
   if(!item||feed.stale)return {body:{...clean,vehicleQuoteStatus:"confirm"}};
-  if(!item.listed)return {conflict:"This vehicle is unavailable. Please choose another model."};
+
   const seen=String(body.salePrice||body.sale_price||"").trim();
   if(seen&&seen!==item.label)return {conflict:"The offer has changed. Refresh the page to confirm the latest price."};
   return {body:{...clean,salePrice:item.label,vehicleQuote:{...item.offer,head:feed.head,id},vehicleQuoteStatus:"current"}};

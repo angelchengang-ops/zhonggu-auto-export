@@ -72,3 +72,40 @@ test("new inquiries compare the price observed, no NAS dependency; monotonic cac
   assert.equal((await sync.quote(body,{},async()=>sync.snapshot({...dir,rows:[step(b,"unlist")]}))).body,undefined);
   await assert.rejects(sync.manage({httpMethod:"GET"},{role:"admin",id:"other"}),{status:403});
 });
+
+test("public response and admin preview use reviewed data only, including markup, schema and WhatsApp",async()=>{
+  const {view,preview}=await import("../netlify/vehicle/view.mjs");
+  const site=(await import("../netlify/vehicle/shell.mjs")).default;
+  const read=path=>require("node:fs").readFileSync(path,"utf8");
+  const detail=read(b.id+".html"), price=step(b,"price",{offer:{...b.offer,amount:6800}});
+  const build=r=>view(site,sync.snapshot({rows:rows.map(x=>x.id===b.id?r:x),head:1,at:Date.now()}));
+  const listing=build(price);
+  for(const name of ["index.html","used-cars.html",b.id+".html"]){
+    const html=listing.html(read(name),"/"+name);
+    assert.match(html,/6,800/);
+    assert.doesNotMatch(html,/6,500/);
+    for(const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g))JSON.parse(match[1]);
+  }
+  assert.equal(listing.cars(catalog.published).find(c=>c.id===b.id).salePriceUsd,6800);
+  const hidden=build(step(price,"unlist"));
+  assert(!hidden.cars(catalog.published).some(c=>c.id===b.id));
+  assert(!hidden.html(read("used-cars.html"),"/used-cars.html").includes('data-vehicle-id="'+b.id+'"'));
+  const stopped=hidden.html(detail,core.pathFor(b.id));
+  assert.match(stopped,/currently unavailable/);
+  assert.doesNotMatch(stopped,/6,500|6,800|<form|data-whatsapp-bubble/);
+  const fresh=core.transition(rows,{action:"create",id:"fixture-49",rev:0,
+    offer:price.offer,content:{...b.live,brand:"Example",title:"A & B",model:"Custom",description:"Public text",seo:"Fixture",ar:"سيارة"}},"admin_chen");
+  const approved=step(step(fresh,"submit"),"approve");
+  const latest=view(site,sync.snapshot({rows:[...rows,approved],head:5,at:Date.now()}));
+  const page=latest.html("","/vehicles/fixture-49.html","ar");
+  assert.match(page,/سيارة/);assert.match(page,/A &amp; B/);
+  assert.match(page,/name="vehicle_id" value="fixture-49"/);
+  assert.match(page,/name="sale_price" value="US\$6,800"/);
+  assert.match(page,/name="calling_code"/);
+  assert.doesNotMatch(page,/bestune-b70-2022\.html|6,500|data-stock-model="Used 2022|admin_chen/);
+  if(page.includes("data-whatsapp-bubble"))assert.match(page,/fixture-49\.html/);
+  assert.match(latest.sitemap("<urlset></urlset>"),/vehicles\/fixture-49.html/);
+  assert.match(latest.html(read("used-cars.html"),"/used-cars.html"),/fixture-49/);
+  assert.doesNotMatch(preview(core.project(approved),site.shell,"ar"),/<script|<form/);
+  assert.doesNotMatch(view(site,null).html(detail,core.pathFor(b.id)),/6,500|<form/);
+});

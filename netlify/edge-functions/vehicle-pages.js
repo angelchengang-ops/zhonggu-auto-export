@@ -7,6 +7,7 @@ export default async function vehicles(request,context){
   if(Netlify.env.get("VEHICLE_V2")!=="yes"||url.hostname!=="zhongguauto.com"||
     !["GET","HEAD"].includes(request.method)||
     (!/\.html$|\/$|\/[^.]+$/.test(path)&&!["/cars.json","/sitemap-pages-current.xml"].includes(path)))return context.next();
+  const lang=["ar","fr","es","ru"].find(k=>url.searchParams.get("lang")===k||path.startsWith("/"+k+"/"))||"en";
   const dynamic=/^\/vehicles\/[a-z0-9-]+\.html$/.test(path);
   const pending=dynamic?null:context.next();
   const feed=await fetch(new URL("/.netlify/functions/vehicle-feed",url.origin),{
@@ -23,12 +24,12 @@ export default async function vehicles(request,context){
   if(dynamic){
     if(!catalog.byPath.has(path))return new Response(feed?"Not found":"Catalog temporarily unavailable",{status:feed?404:503,headers});
     headers.set("Content-Type","text/html; charset=utf-8");
-    output=catalog.html("",path,(["ar","es","fr","ru"].includes(url.searchParams.get("lang"))?url.searchParams.get("lang"):""));
+    output=catalog.html("",path,lang);
   }else if(request.method==="HEAD")output=null;
   else if(path==="/cars.json")output=JSON.stringify(catalog.cars(await response.json()));
   else if(path==="/sitemap-pages-current.xml")output=catalog.sitemap(await response.text());
   else if(/\btext\/html/.test(headers.get("content-type")||"")){
-    output=catalog.html(await response.text(),path,(["ar","es","fr","ru"].includes(url.searchParams.get("lang"))?url.searchParams.get("lang"):"")||"en");
+    output=catalog.html(await response.text(),path,lang);
   }else return response;
   if(output&&headers.get("content-type")?.includes("text/html")){
     const fingerprint=[feed?.head??-1,feed?.stale?1:0,Math.floor((Date.now()+28800000)/86400000)].join("-");
