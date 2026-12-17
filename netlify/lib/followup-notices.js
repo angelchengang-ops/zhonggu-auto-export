@@ -60,7 +60,7 @@ function plan({items,users},now,start){
     if(!target)return;
     const key=keyOf([identity,user.id,target]);
     const link=/^[\w-]{1,128}$/.test(id)?id:"crm_tasks_due";
-    jobs.set(key,{target,title,lines,link});
+    jobs.set(key,{target,title,lines,link,recipientName:user.name||user.username});
   }
   const report=[];
   for(const [id,group] of byOwner){
@@ -82,8 +82,18 @@ function plan({items,users},now,start){
       (history?"历史待梳理 "+s.history+" · ":"")+"今日已跟进 "+s.completed];
     if(min>=540 && min<600 && s.remaining+s.verify+s.history)
       enqueue(user,["am",stamp],stamp+" 今日跟进清单",summary);
-    if(min>=960 && min<1020 && s.remaining+s.verify+s.history)
-      enqueue(user,["pm",stamp],stamp+" 未完成任务",summary);
+    // Each slot has a stable daily identity. The next ticks can catch up after a failed run.
+    if(s.remaining+s.verify+s.history){
+      const progress="今日已跟进 "+s.completed+" · 今日新分配 "+s.assigned;
+      const todo="剩余跟进 "+s.remaining+"（待首联 "+s.firstPending+" · 今日待跟进 "+s.today+" · 其他逾期 "+s.repeatLate+"）";
+      const extra="待核实 "+s.verify+(history?" · 历史待梳理 "+s.history:"");
+      const priority="首联超时 "+s.firstLate+" · 其他逾期 "+s.repeatLate+"，请优先处理。";
+      if(min>=790 && min<850)
+        enqueue(user,["midday",stamp],stamp+" 午后跟进进度",[progress,todo,extra]);
+      if(min>=960 && min<1020)
+        enqueue(user,["pm",stamp],stamp+" 未完成任务",[
+          ...(s.firstLate+s.repeatLate?[priority]:[]),todo,extra,progress]);
+    }
     for(const l of rows){
       const t=task(l,now,start);
       if(!t||t.bucket!=="overdue")continue;
@@ -118,7 +128,7 @@ async function dispatch(event,start,now=Date.now,read=snapshot,transport=ding,st
   const tick=now();
   let checking;
   // Revalidate membership, current assignment, task version and deadline after
-  // claiming, including on retries. The queue stores no customer/card contents.
+  // claiming, including on retries. Only actual send attempts are indexed for the admin log.
   const resolve=async key=>{
     if(!checking)checking=read(event).then(data=>plan(data,now(),start))
       .finally(()=>{checking=null;});

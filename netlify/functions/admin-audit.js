@@ -24,6 +24,13 @@ exports.handler = async event => {
     }
     const date=q.get("date") || day(Date.now());
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return json(400,{error:"日期格式错误"});
+    if(q.has("notifications")) {
+      if(user.role!=="admin" || (process.env.CONTEXT && process.env.CONTEXT!=="production"))
+        return json(403,{error:"仅正式站管理员可查"});
+      const after=q.get("after")||"";
+      if(after && !/^\d{13}-[a-f0-9]{64}-\d+-[0-2]$/.test(after))return json(400,{error:"无效分页"});
+      return json(200,await require("../lib/dingtalk-history").read(event,date,after));
+    }
     const store=await auditStore(event);
     if(q.has("alerts")) {
       if(user.role!=="admin")return json(403,{});

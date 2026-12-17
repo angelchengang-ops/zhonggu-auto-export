@@ -5,6 +5,7 @@ const html=fs.readFileSync("admin/inquiries.html","utf8");
 (async()=>{
  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
  try{
+ for(const width of [390,1280])await checkNotificationHistory(browser,width);
  for(const [role,width] of [["sales",390],["sales",1280],["admin",390],["admin",1280]]){
   const page=await browser.newPage({viewport:{width,height:844}});
   const actor={id:role==="sales"?"fixture-sales":"admin_chen",name:"Fixture "+role,role};
@@ -400,4 +401,46 @@ async function checkAssignment(browser,actor,width){
    assert.deepEqual(errors,[]);
    console.log("PASS non-blocking reassignment, single dispatch, stale receipt isolation, shared task snapshot "+width+"px");
  }finally{peek.release();save.release();send.release();await page.close();}
+}
+
+async function checkNotificationHistory(browser,width){
+ const page=await browser.newPage({viewport:{width,height:850}});
+ const errors=[];
+ let role="admin",requests=0;
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/*",async route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!=="http://crm-fixture.invalid")return route.abort();
+   if(url.pathname==="/admin/audit.html")return route.fulfill({contentType:"text/html",body:fs.readFileSync("admin/audit.html","utf8")});
+   const json=body=>route.fulfill({contentType:"application/json",body:JSON.stringify(body)});
+   if(url.pathname==="/api/admin/me")return json({user:{role}});
+   if(url.searchParams.has("notifications")){
+     requests++;
+     return json({entries:[{time:1797484200000,recipient:"Sales A",state:"delivered",kind:"跟进通知",attempt:1,
+       finishedAt:1797484500000,title:"午后跟进进度",button:"查看待办客户",body:"<img src=x> "+("XYZ".repeat(90))}]});
+   }
+   return json({pending:[],entries:[]});
+ });
+ try{
+   await page.goto("http://crm-fixture.invalid/admin/audit.html");
+   await page.locator("#dingLog > summary").click();
+   await page.locator("#dingEntries summary").click();
+   assert.equal(await page.locator("#dingEntries img").count(),0);
+   assert.match(await page.locator("#dingEntries pre").innerText(),/<img src=x>/);
+   assert.match(await page.locator("#dingEntries").innerText(),/送达确认/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.fill("#dingName","Sales B");
+   await page.click("#dingForm button");
+   await page.locator("#dingMessage").filter({hasText:"没有符合条件"}).waitFor();
+   await page.fill("#dingName","Sales A");
+   await page.selectOption("#dingState","delivered");
+   await page.click("#dingForm button");
+   await page.locator("#dingEntries summary").waitFor();
+   role="sales";
+   await page.reload({waitUntil:"networkidle"});
+   assert.equal(await page.locator("#dingLog").isVisible(),false);
+   assert.equal(requests,3);
+   assert.deepEqual(errors,[]);
+   console.log("PASS admin DingTalk log, filters, escaped content, sales isolation "+width+"px");
+ }finally{await page.close()}
 }

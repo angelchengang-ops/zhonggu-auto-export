@@ -354,3 +354,38 @@ test("portfolio and manager report include overdue first contacts, exclude merge
   assert.match(report.lines.at(-1),/全公司/);
   assert.doesNotMatch(JSON.stringify(report),/private-name|fixture@example/);
 });
+
+test("Beijing 13:10 and 16:00 checklists have independent daily deduplication and recheck remaining tasks",async()=>{
+  const store=memoryQueue(),cards=[];
+  const lead=initial(at(12,"13:04"));
+  const data={items:[lead],users};
+  const send={getAccessToken:async()=>"fake",notifyReminder:async card=>{cards.push(card);return {taskId:cards.length}},
+    deliveryResult:async()=>"delivered"};
+  const run=t=>reminders.dispatch({},start,()=>at(12,t),async()=>data,send,store);
+  await run("13:09");
+  assert.equal(cards.length,0);
+  await Promise.all([run("13:10"),run("13:10")]);
+  await run("13:15");
+  assert.equal(cards.length,1);
+  assert.match(cards[0].title,/午后跟进进度/);
+  assert.equal(cards[0].target,sales.dingUserId);
+  assert.match(cards[0].lines.join(" "),/剩余跟进 1（待首联 1/);
+  const digests=(time,items=[lead])=>cardList(items,at(12,time)).filter(c=>c.link==="crm_tasks_due");
+  assert.equal(digests("14:10").length,0);
+  assert.equal(digests("15:59").length,0);
+  await run("16:00");await run("16:05");
+  const pm=cards.filter(c=>c.title.includes("未完成"));
+  assert.equal(pm.length,1);
+  assert.match(pm[0].lines[0],/首联超时 1/);
+  assert.equal(digests("17:00").length,0);
+  const done=save(lead,"replied",at(12,"13:07"));
+  for(const time of ["13:10","16:00"]){
+    assert.equal(digests(time,[done]).length,0);
+    assert.equal(digests(time,[{...lead,is_test:true}]).length,0);
+    assert.equal(digests(time,[{...lead,assignedTo:""}]).length,0);
+    assert.equal(digests(time,[{...lead,assignedTo:other.id}])[0].target,other.dingUserId);
+  }
+  const history=digests("13:10",[base])[0];
+  assert.match(history.lines.join(" "),/历史待梳理 1/);
+  assert.equal(digests("17:30",[done])[0].target,require("../netlify/lib/dingtalk-inquiry").recipient);
+});
