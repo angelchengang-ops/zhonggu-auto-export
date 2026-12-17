@@ -45,9 +45,24 @@ async function savePhoto(event,b){
   check(b.rights===true&&typeof b.bytes==="string"&&b.bytes.length<=1400000);
   const bytes=Buffer.from(b.bytes,"base64");
   check(bytes.length>=30&&bytes.length<=1048576&&bytes.toString("ascii",0,4)==="RIFF"&&
-    bytes.readUInt32LE(4)===bytes.length-8&&bytes.toString("ascii",8,16)==="WEBPVP8 "&&
-    bytes.toString("hex",23,26)==="9d012a");
-  const w=bytes.readUInt16LE(26)&16383,h=bytes.readUInt16LE(28)&16383;
+    bytes.readUInt32LE(4)===bytes.length-8&&bytes.toString("ascii",8,12)==="WEBP");
+  // Canvas can include VP8X + ICCP before the VP8 keyframe. Reject animations,
+  // extra payloads and inconsistent container sizes before any blob write.
+  let pos=12;
+  if(bytes.toString("ascii",12,16)==="VP8X"){
+    check(bytes.readUInt32LE(16)===10&&!(bytes[20]&~32));
+    pos=30;
+    if(bytes[20]===32){
+      check(bytes.length>=38&&bytes.toString("ascii",pos,pos+4)==="ICCP");
+      const n=bytes.readUInt32LE(pos+4);
+      pos+=8+n+n%2;
+    }
+  }
+  check(pos+18<=bytes.length&&bytes.toString("ascii",pos,pos+4)==="VP8 ");
+  const size=bytes.readUInt32LE(pos+4);
+  check(pos+8+size+size%2===bytes.length&&bytes.toString("hex",pos+11,pos+14)==="9d012a");
+  const w=bytes.readUInt16LE(pos+14)&16383,h=bytes.readUInt16LE(pos+16)&16383;
+  if(pos!==12)check(bytes.readUIntLE(24,3)+1===w&&bytes.readUIntLE(27,3)+1===h);
   check(Math.min(w,h)>=300&&Math.max(w,h)<=1920);
   const hash=crypto.createHash("sha256").update(bytes).digest("hex");
   const store=await media(event);

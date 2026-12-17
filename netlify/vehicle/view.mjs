@@ -21,6 +21,8 @@ const statusText=(r,lang="en")=>{
     fa:["استعلام موجودی","موجود","قابل سفارش","تمام شده","موقتاً ناموجود"]
   })[lang]?.[i]||stock[r.stock]||stock.unknown;
 };
+const statusMap=(r,full=true)=>Object.fromEntries(["en","fr","ar","es","ru","fa"].map(lang=>[lang,full?badge(r,lang):statusText(r,lang)]));
+const statusSpan=(r,lang,full=true)=>'<span data-vehicle-copy="'+esc(json(statusMap(r,full)))+'">'+esc(full?badge(r,lang):statusText(r,lang))+'</span>';
 function neutral(s){
   return s.replace(/\bOnly one unit (?:is )?available\b/gi,"Confirm quantity")
     .replace(/\bOnly one unit (?:is )?left\b/gi,"Confirm quantity")
@@ -53,7 +55,7 @@ function availabilityFields(value,r){
   return value;
 }
 function availabilityMarkup(html,r,lang){
-  const status=r?statusText(r,lang):"";
+  const status=r?statusSpan(r,lang,false):"";
   // Only edit human-readable strings. Never rewrite arbitrary scripts or link paths.
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<[^>]+>|[^<]+/gi,part=>{
     if(/^<script\b/i.test(part)){
@@ -106,7 +108,7 @@ function page(r,shell,lang="en"){
     .replaceAll("vehicle_detail",r.category+"_car_detail");
   return start+'<p>'+esc(c.caption)+'</p><div class="detail-grid"><div data-vehicle-gallery><img style="width:100%;max-height:480px;object-fit:contain" data-gallery-main src="/'+esc(c.cover)+'" alt="'+name+'">'+
     c.photos.map(p=>'<button type="button" data-gallery-src="/'+esc(p)+'" data-gallery-alt="'+name+'"><img width="72" loading="lazy" src="/'+esc(p)+'" alt="'+name+'"></button>').join("")+
-    '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+esc(badge(r,lang))+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
+    '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+statusSpan(r,lang)+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
     '<p data-vehicle-copy="'+esc(json({en:c.description,ar:c.ar,fr:c.fr,ru:c.ru,es:c.es}))+'">'+esc(c[lang]||c.description)+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(c.specs)+'</p>'+
     '<a class="btn btn-primary" href="#contact">Request a quote</a></article></div></section>'+form+'</main>'+footer;
 }
@@ -115,7 +117,7 @@ export function preview(r,shell,lang){
 }
 export function view({base,shell},feed){
   const available=feed&&Array.isArray(feed.items);
-  const items=available?feed.items.map(r=>feed.stale?{...r,stock:'unknown'}:r):base.map(({raw,...r})=>({...r,listed:false,stock:"paused",label:ask,offer:{mode:"ask",amount:null}}));
+  const items=available?feed.items.map(r=>feed.stale?{...r,stock:"unknown",label:ask,offer:{...r.offer,mode:"ask",amount:null}}:r):base.map(({raw,...r})=>({...r,listed:false,stock:"paused",label:ask,offer:{mode:"ask",amount:null}}));
   const byId=new Map(items.map(r=>[r.id,r]));
   const byPath=new Map(items.map(r=>[r.path,r]));
   const byMoney=new Map();
@@ -143,14 +145,14 @@ export function view({base,shell},feed){
       if(c)Object.assign(row,{brand:c.brand,model:c.model,year:c.year,trimEn:c.trim,configuration:c.trim,
         title:{en:c.title},cardTitle:c.title,catalogCaption:c.caption,description:{en:c.description,ar:c.ar,es:c.es,ru:c.ru,fr:c.fr},
         image:c.cover,mainImage:c.cover,images:c.photos,catalogCover:c.cover,cardSubtitle:c.caption,detailSpecs:c.specs,metaDescription:c.seo});
-      Object.assign(row,availabilityFields(row,r),{inventoryStatusDisplay:stock[r.stock],inventoryStatusLabel:stock[r.stock],
-        inventoryBadge:badge(r),inventoryStatus:r.stock,supplyMode:stock[r.stock],availabilityNote:badge(r),sold:false});
+      Object.assign(row,availabilityFields(row,r),{inventoryStatusDisplay:stock[r.stock],
+        inventoryBadge:statusMap(r),inventoryStatus:r.stock,supplyMode:stock[r.stock],availabilityNote:badge(r),sold:false});
       if("inventoryType" in row&&/stock|available/i.test(row.inventoryType))row.inventoryType=r.stock;
       if(r.path.startsWith('/vehicles/'))row.isUsed=r.category==="used";
       return {...row,id:r.id,category:r.category,type:r.category==="new"?"New Car":"Used Car",canonicalPath:r.path,
         catalogVisible:true,price:r.label,priceLabel:label(r),salePriceDisplay:r.label,salePriceDisplayZh:r.label,
         salePriceUsd:r.offer.currency==="USD"?r.offer.amount:null,priceCurrency:r.offer.currency,
-        fobPriceDisplay:r.label,fobNanShaUsd:r.offer.mode==="fob"?r.label:null,publicOffer:r.offer,inventoryStatusLabel:badge(r)};
+        fobPriceDisplay:r.label,fobNanShaUsd:r.offer.mode==="fob"?r.label:null,publicOffer:r.offer,inventoryStatusLabel:statusMap(r)};
     });
   }
   function html(source,path,lang){
@@ -169,7 +171,7 @@ export function view({base,shell},feed){
         .replace(/(<h3><a [^>]+>).*?<\/a>/,(_,p)=>p+esc(r.title)+"</a>")
         .replace(/<p class="vehicle-subtitle">.*?<\/p>/,()=>'<p class="vehicle-subtitle">'+esc(r.content.caption)+'</p>');
       card=card.replace(/<div class="vehicle-tags">.*?<\/div>/,"");
-      card=availabilityMarkup(card,r,lang).replace(/<p class="vehicle-meta">.*?<\/p>/,()=>'<p class="vehicle-meta">'+esc(badge(r,lang))+'</p>');
+      card=availabilityMarkup(card,r,lang).replace(/<p class="vehicle-meta">.*?<\/p>/,()=>'<p class="vehicle-meta">'+statusSpan(r,lang)+'</p>');
       return "<!--v2-card-"+(cards.push(card)-1)+"-->";
     });
     result=revise(result,detail?.id);
@@ -197,7 +199,7 @@ export function view({base,shell},feed){
           (_,k,v)=>k+v+" · "+esc(statusText(specific,lang))+'"');
     }
     if(path===nansha&&specific){
-      result=result.replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer">'+esc(statusText(specific,lang))+'</p>');
+      result=result.replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer">'+statusSpan(specific,lang,false)+'</p>');
     }
     if(detail){
       if(detail.content){
@@ -207,14 +209,14 @@ export function view({base,shell},feed){
 
       result=result.replace(/(data-vehicle-price="|name="sale_price" value="|data-price=")[^"]*"/g,(_,p)=>p+esc(detail.label)+'"')
         .replace("</head>",schema(detail)+"</head>")
-        .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+esc(badge(detail,lang))+'</p>');
+        .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+statusSpan(detail,lang)+'</p>');
     }
     // Discovery and non-JS fallback for new records. The existing grid renderer
     // replaces these, in the same order, after /cars.json becomes available.
     const category=path==="/used-cars.html"?"used":path==="/new-cars.html"?"new":null;
     if(category){
       const extra=items.filter(r=>r.listed&&r.category===category&&r.path.startsWith("/vehicles/")).map(r=>
-        '<article class="vehicle-card static-vehicle-card" data-vehicle-id="'+r.id+'"><a class="vehicle-image" href="'+r.path+'"><img src="/'+esc(r.content.cover)+'" alt="'+esc(r.title)+'"></a><div class="vehicle-body"><h3><a href="'+r.path+'">'+esc(r.title)+'</a></h3><p>'+esc(copy(r.content.caption,r))+'</p><p>'+esc(badge(r,lang))+'</p><strong>'+esc(r.label)+'</strong></div></article>').join("");
+        '<article class="vehicle-card static-vehicle-card" data-vehicle-id="'+r.id+'"><a class="vehicle-image" href="'+r.path+'"><img src="/'+esc(r.content.cover)+'" alt="'+esc(r.title)+'"></a><div class="vehicle-body"><h3><a href="'+r.path+'">'+esc(r.title)+'</a></h3><p>'+esc(copy(r.content.caption,r))+'</p><p>'+statusSpan(r,lang)+'</p><strong>'+esc(r.label)+'</strong></div></article>').join("");
       result=result.replace(/(<div class="vehicle-grid[^>]*>)/,(_,p)=>p+extra);
     }
     return result.replace(/<!--v2-card-(\d+)-->/g,(_,n)=>cards[n]||"");

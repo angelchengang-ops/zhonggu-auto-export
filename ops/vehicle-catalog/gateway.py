@@ -7,6 +7,7 @@ import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import intake
+import threading
 from pathlib import Path
 
 import psycopg
@@ -126,6 +127,28 @@ def verify(key, stamp, sig, body):
     return bool(re.fullmatch("[0-9a-f]{64}", sig)) and hmac.compare_digest(expected, sig)
 
 
+class BoundedServer(ThreadingHTTPServer):
+    # Keep slow source pages off the catalogue request loop. Leave capacity
+    # for normal catalogue traffic while at most two imports run.
+    workers = threading.BoundedSemaphore(8)
+
+    def process_request(self, request, client_address):
+        if not self.workers.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.workers.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.workers.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -173,6 +196,6 @@ if __name__ == "__main__":
     key = Path("/run/vehicle.key").read_bytes().strip()
     if not re.fullmatch(b"[0-9a-f]{64}", key):
         raise SystemExit("Invalid vehicle key")
-    server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
+    server = BoundedServer(("0.0.0.0", 8080), Handler)
     server.key = key
     server.serve_forever()

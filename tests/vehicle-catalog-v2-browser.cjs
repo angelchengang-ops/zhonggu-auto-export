@@ -18,7 +18,13 @@ const edit="used-bestune-b70-2022";
    let head=0;
    const docs=new Map(),events=[];
    global.fetch=async()=>new Response(null,{headers:{"content-type":"image/jpeg"}});
-   require("../netlify/lib/employees").directory=async()=>{throw Error("offline test cache")};
+   const photos=new Map();
+   require("../netlify/lib/employees").directory=async(_event,name)=>{
+     if(name==="zhonggu-vehicle-media-v1")return {
+       set:async(key,bytes)=>photos.set(key,bytes),getMetadata:async key=>photos.has(key)?{etag:key}:null
+     };
+     throw Error("offline test cache")
+   };
    catalog.gateway=async input=>{
      if(input.action==="recognize")return {spec:"75137",title:"星愿 2026款 410km 自在版",photos:[],
        facts:{brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",energy:"纯电动"}};
@@ -84,7 +90,18 @@ const edit="used-bestune-b70-2022";
      assert.equal(await page.inputValue("#f-mode"),"ask");
      await page.click("#writeCopy");
      await page.getByText(/未配置车辆 AI/).waitFor();
-     await page.fill("#f-cover",raw[0].source.images[0]);
+     await page.check("#rights");
+     const photo=await page.evaluate(()=>{
+       const canvas=document.createElement("canvas");canvas.width=800;canvas.height=600;
+       const ctx=canvas.getContext("2d");ctx.fillStyle="#395570";ctx.fillRect(0,0,800,600);
+       return canvas.toDataURL().split(",")[1];
+     });
+     const file={name:"isolated.png",mimeType:"image/png",buffer:Buffer.from(photo,"base64")};
+     await page.setInputFiles("#uploads",[file,file]);
+     await page.getByText(/已整理 1 张/).waitFor();
+     await page.waitForFunction(()=>!document.getElementById("inside").disabled);
+     assert.equal(photos.size,1);
+     assert.match(await page.inputValue("#f-cover"),/^images\/vehicle-media\/[0-9a-f]{64}\.webp$/);
      await button("create");await closed();
      assert.equal(docs.get("autohome-75137").doc.live,null);
      await open("autohome-75137","review");await button("submit");await closed();

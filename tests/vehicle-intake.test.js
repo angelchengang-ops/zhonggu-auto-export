@@ -25,8 +25,10 @@ test("availability is independent of price, markup, URLs and old status",async()
   const unknown=make("unknown");
   for(const path of [detail,topic,"/index.html","/new-cars.html","/export-cars-from-china-to-ghana.html"]){
     const html=unknown.html(read(path),path,"en");
-    assert(html.includes("9,500"),path);
-    assert(!html.includes("9,800"),path);
+    assert(/(?<!\d)9,500(?!\d)/.test(html),path);
+    // The preview also moves a used Toyota at 199,800 RMB onto the home page.
+    assert(!/(?<!\d)9[, .]?800(?!\d)/.test(html),path);
+    if(read(path).includes("199,800 RMB"))assert(html.includes("199,800 RMB"));
     const visible=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<[^>]+>/gi," ");
     assert(!/\bready[- ]stock\b|in stock\b|ample stock/i.test(visible),path);
   }
@@ -37,6 +39,8 @@ test("availability is independent of price, markup, URLs and old status",async()
   const car=unknown.cars(catalog.published).find(c=>c.id===id);
   assert(!/in stock|ready[- ]stock/i.test([car.descriptionEn,car.metaDescription,car.inventoryBadge,car.inventoryStatusDisplay].join(" ")));
   assert.equal(car.publicOffer.amount,9500);
+  assert.equal(car.inventoryStatusLabel.fr,"Disponibilité à confirmer · Nansha");
+  assert.equal(car.inventoryBadge.en,"Contact for availability · Nansha");
   assert(make("ready").html(source,detail,"en").includes("schema.org/InStock"));
   assert(make("order").html(source,detail,"fr").includes("Sur commande"));
   assert(!make("ready",true).html(source,detail,"en").includes("schema.org/InStock"));
