@@ -139,3 +139,23 @@ test("edge path dispatch, opt-out, SKU-specific prices, no-store and feed failur
   global.fetch=async()=>{throw Error("Cache outage")};
   assert.doesNotMatch(await (await route(b.id+".html")).text(),/6,500|name="sale_price"/);
 });
+
+test("production cache preflight never switches on the management or sales paths",async t=>{
+  const env={VEHICLE_V2:process.env.VEHICLE_V2,CONTEXT:process.env.CONTEXT};
+  t.after(()=>{for(const [k,v] of Object.entries(env)){if(v===undefined)delete process.env[k];else process.env[k]=v;}});
+  process.env.CONTEXT="deploy-preview";
+  for(const mode of ["warm","yes"]){
+    process.env.VEHICLE_V2=mode;
+    assert.equal(sync.canRefresh(),false);
+    assert.equal(sync.enabled(),false);
+  }
+  process.env.CONTEXT="production";
+  process.env.VEHICLE_V2="warm";
+  assert.equal(sync.canRefresh(),true);
+  assert.equal(sync.enabled(),false);
+  process.env.VEHICLE_V2="yes";
+  assert.equal(sync.canRefresh(),true);
+  assert.equal(sync.enabled(),true);
+  delete process.env.VEHICLE_V2;
+  assert.equal(sync.canRefresh(),false);
+});

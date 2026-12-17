@@ -2,6 +2,8 @@
 const catalog=require("./vehicle-catalog");
 const {unpack,project,check,transition,today}=require("./vehicle-business");
 const enabled=()=>process.env.VEHICLE_V2==="yes"&&process.env.CONTEXT==="production";
+// Warm only the public read model while the static site and legacy admin remain live.
+const canRefresh=()=>enabled()||(process.env.VEHICLE_V2==="warm"&&process.env.CONTEXT==="production");
 const key="public-v2";
 const open=event=>require("./employees").directory(event,"zhonggu-public-vehicles-v2");
 async function read(actor){
@@ -35,7 +37,7 @@ async function cached(event){
   return current(await store.get(key,{type:"json"}));
 }
 async function refresh(event){
-  if(!enabled())return;
+  if(!canRefresh())return;
   await sync(await open(event),await read("refresh"));
 }
 async function verifyImages(images){
@@ -114,4 +116,4 @@ async function quote(body,event,load=cached){
   if(seen&&seen!==item.label)return {conflict:"The offer has changed. Refresh the page to confirm the latest price."};
   return {body:{...clean,salePrice:item.label,vehicleQuote:{...item.offer,head:feed.head,id},vehicleQuoteStatus:"current"}};
 }
-module.exports={enabled,current,refresh,cached,snapshot,sync,manage,quote};
+module.exports={enabled,canRefresh,current,refresh,cached,snapshot,sync,manage,quote};
