@@ -23,3 +23,8 @@ const base=require("../cars.json").map(c=>({id:c.id,path:"/"+(c.canonicalPath||c
   title:c.title?.en||c.model,category:c.category,raw:c.salePriceDisplay||c.fobPriceDisplay||c.fobNanShaUsd||c.price}));
 fs.mkdirSync("netlify/vehicle",{recursive:true});
 fs.writeFileSync("netlify/vehicle/shell.mjs","export default "+JSON.stringify({base,shell})+";\n");
+
+// CONTEXT is build metadata. Do not require the runtime to inject it.
+const production=process.env.CONTEXT==="production";
+fs.writeFileSync("netlify/vehicle/production.cjs","module.exports="+production+";\n");
+console.log("Vehicle production build:",production);

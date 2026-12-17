@@ -159,3 +159,10 @@ test("production cache preflight never switches on the management or sales paths
   delete process.env.VEHICLE_V2;
   assert.equal(sync.canRefresh(),false);
 });
+
+test("missing runtime CONTEXT uses the build target and does not turn previews into production",()=>{
+  assert.equal(sync.production("",true),true);
+  assert.equal(sync.production("",false),false);
+  for(const context of ["deploy-preview","branch-deploy","dev"])assert.equal(sync.production(context,true),false);
+  assert.equal(sync.production("production",true),true);
+});
