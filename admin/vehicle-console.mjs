@@ -13,8 +13,8 @@ const input=(k,name,value="",attrs="")=>'<label>'+name+'<input name="'+k+'" id="
 const select=(k,name,obj,v)=>'<label>'+name+'<select id="f-'+k+'" name="'+k+'">'+options(obj,v)+'</select></label>';
 const action=(name,label,primary=false)=>'<button type="button" data-act="'+name+'" class="'+(primary?"cta":"")+'">'+esc(label)+'</button>';
 const body='<style>'+
-'body{background:#f4f7fa;color:#162d43}main{max-width:1280px}#bar,.tools,.btns,.filter,.two{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#bar{justify-content:space-between;margin:16px 0}.tools{margin:12px 0}.filter>*{flex:1 1 104px;min-width:0;max-width:100%}.filter #q{flex:2 1 210px}#list article{display:grid;grid-template-columns:126px 1fr auto;gap:15px;align-items:center;padding:17px;margin:10px 0;border:1px solid #dfe6ef;background:white;border-radius:14px}#list img{width:126px;height:88px;object-fit:contain;background:#f3f5f7;border-radius:9px}.btns{max-width:295px;justify-content:flex-end}.btns button{padding:7px 11px}.cta,.cta:hover{background:#12558e;color:white;border-color:#12558e}.on,.off,.pending{padding:2px 7px;border-radius:5px;font-size:13px;display:inline-block}.on{color:#11644c;background:#def5ed}.off{color:#55657a;background:#edf1f5}.pending{color:#934902;background:#fff1d7}small{color:#536780}.notice{background:#e6eff8;color:#14517e;padding:10px 14px;border-radius:9px}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}#box{padding:20px;width:min(740px,95vw);max-height:92dvh;overflow:auto;border:none;border-radius:16px}#box.wide{width:min(1220px,97vw)}#box::backdrop{background:#0d233c88}#box label{display:block;font-weight:500;margin:4px 0}#box input,#box select,#box textarea{display:block;width:100%;max-width:100%;font:inherit;border:1px solid #ccd8e4;border-radius:8px;padding:9px;color:inherit}#box textarea{resize:vertical}#box .two>*{flex:1 1 230px;min-width:0}#box footer{position:sticky;bottom:-20px;background:white;padding:12px 0;z-index:2}#box #warning{color:#ae3e1c;flex-basis:100%}#box img{width:100%;height:130px;object-fit:contain}#box iframe{display:block;width:100%;height:54vh;border:1px solid #d7e0eb;margin:10px auto}#box section{padding:12px 0;border-bottom:1px solid #d7e0eb}#box h2,#list div,section{overflow-wrap:anywhere}#box fieldset{border:none;padding:0;min-width:0}#box p{white-space:pre-wrap}#box summary{cursor:pointer}#box button{margin:2px}.total{margin:18px 0 8px}.amount{font-weight:650;color:#114d86;margin-right:9px}'+
- '@media(max-width:850px){#list article{grid-template-columns:88px minmax(0,1fr);padding:12px;gap:10px}#list img{width:88px;height:68px}.btns{grid-column:1/-1;justify-content:start;max-width:none}#list h2{font-size:16px}#box{padding:15px}#box footer{bottom:-15px}.filter input,.filter select{font-size:14px}}'+
+'body{background:#f4f7fa;color:#162d43}main{max-width:1280px}#bar,.tools,.btns,.filter,.two{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#bar{justify-content:space-between;margin:16px 0}.tools{margin:12px 0}.filter>*{flex:1 1 104px;min-width:0;max-width:100%}.filter #q{flex:2 1 210px}#list article{display:grid;grid-template-columns:126px 1fr auto;gap:15px;align-items:center;padding:17px;margin:10px 0;border:1px solid #dfe6ef;background:white;border-radius:14px}#list img{width:126px;height:88px;object-fit:contain;background:#f3f5f7;border-radius:9px}.btns{max-width:295px;justify-content:flex-end}.btns button{width:auto;padding:7px 11px}#list article>div{min-width:0}.cta,.cta:hover{background:#12558e;color:white;border-color:#12558e}.on,.off,.pending{padding:2px 7px;border-radius:5px;font-size:13px;display:inline-block}.on{color:#11644c;background:#def5ed}.off{color:#55657a;background:#edf1f5}.pending{color:#934902;background:#fff1d7}small{color:#536780}.notice{background:#e6eff8;color:#14517e;padding:10px 14px;border-radius:9px}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}#box{padding:20px;width:min(740px,95vw);max-height:92dvh;overflow:auto;border:none;border-radius:16px}#box.wide{width:min(1220px,97vw)}#box::backdrop{background:#0d233c88}#box label{display:block;font-weight:500;margin:4px 0}#box input,#box select,#box textarea{display:block;width:100%;max-width:100%;font:inherit;border:1px solid #ccd8e4;border-radius:8px;padding:9px;color:inherit}#box textarea{resize:vertical}#box .two>*{flex:1 1 230px;min-width:0}#box footer{position:sticky;bottom:-20px;background:white;padding:12px 0;z-index:2}#box #warning{color:#ae3e1c;flex-basis:100%}#box img{width:100%;height:130px;object-fit:contain}#box iframe{display:block;width:100%;height:54vh;border:1px solid #d7e0eb;margin:10px auto}#box section{padding:12px 0;border-bottom:1px solid #d7e0eb}#box h2,#list div,section{overflow-wrap:anywhere}#box fieldset{border:none;padding:0;min-width:0}#box p{white-space:pre-wrap}#box summary{cursor:pointer}#box button{margin:2px}.total{margin:18px 0 8px}.amount{font-weight:650;color:#114d86;margin-right:9px}'+
+ '@media(max-width:850px){#list article{grid-template-columns:88px minmax(0,1fr);padding:12px;gap:10px}#list img{width:88px;height:68px}.btns{grid-column:1/-1;justify-content:start;gap:5px;max-width:none}.btns button{flex:1 0 auto;padding:6px 8px;font-size:14px}#list h2{font-size:16px}#box{padding:15px}#box footer{bottom:-15px}.filter input,.filter select{font-size:14px}}'+
 '</style><main><a href="/admin/">← 返回管理后台</a><div id="bar"><h1>车辆管理</h1><div class="tools"><button id="reload">刷新</button><button id="sync">重新同步</button><button class="cta" id="new">＋ 手动新增</button></div></div>'+
 '<div id="notice" role="status" class="notice"></div><div class="tools"><button id="all">全部车辆</button><button id="pending"></button></div>'+
 '<div class="filter"><input id="q" type="search" placeholder="品牌、车型、配置、年份或编号"><select id="kind" aria-label="车辆类型"><option value="">全部类型</option><option value="new">新车</option><option value="used">二手车</option></select>'+
@@ -24,7 +24,7 @@ const body='<style>'+
 
 export function mount(data,api){
   document.body.innerHTML=body;
-  let busy=false,active=null,kind="",token=0;
+  let busy=false,active=null,token=0;
   const box=$("box");
   function render(){
     const q=$("q").value.toLowerCase().trim(),status=$("status").value;
@@ -52,7 +52,7 @@ export function mount(data,api){
   }
   function message(msg){
     const n=++token;
-    $("notice").textContent=msg+" "+({failed:"已保存的更改尚未同步，请重新同步。",reload:"目录版本变化，请刷新。",pending:"等待同步，可点击重新同步。",cached:"正在核对官网版本…"}[data.status]||"");
+    $("notice").textContent=msg+" "+({failed:"官网缓存暂时无法核对，请重新同步。",reload:"目录版本变化，请刷新。",pending:"等待同步，可点击重新同步。",cached:"正在核对官网版本…"}[data.status]||"");
     if(data.status==="cached")fetch("/cars.json",{cache:"no-store",signal:AbortSignal.timeout(8000)}).then(async res=>{
       const matches=res.ok&&res.headers.get("X-Vehicle-Revision")===String(data.head);
       const cars=matches?await res.json():[];
@@ -137,7 +137,7 @@ export function mount(data,api){
     }catch(e){$("warning").textContent=e.message}
   }
   function show(r,which){
-    ++token;active=r;kind=which;
+    ++token;active=r;
     const c=r?.draft||r?.live;
     $("heading").textContent=r?c.title:"手动新增车辆";
     $("inside").innerHTML="";
@@ -204,7 +204,7 @@ export function mount(data,api){
     if(act==="supply")request.stock=f.stock;
     if(["restore","reprice"].includes(act)){
       request.version=Number(btn.dataset.version);
-      if(!confirm("确认"+(act==="restore"?"用此版本的资料替换当前草稿？需再次审核。":"直接恢复该版本的完整报价条件？请核对币种和金额。")))return;
+      if(!confirm(act==="restore"?"确认用此版本的资料替换当前草稿？需再次审核。":"确认恢复完整报价条件？当前 "+money(active.offer)+"，将恢复为 "+btn.closest("section").querySelector("p").textContent))return;
       request.confirmed=true;
     }
     if(act==="approve"&&!confirm("确认按预览内容发布？请确认图片授权和报价。"))return;

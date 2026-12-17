@@ -109,3 +109,33 @@ test("public response and admin preview use reviewed data only, including markup
   assert.doesNotMatch(preview(core.project(approved),site.shell,"ar"),/<script|<form/);
   assert.doesNotMatch(view(site,null).html(detail,core.pathFor(b.id)),/6,500|<form/);
 });
+
+test("edge path dispatch, opt-out, SKU-specific prices, no-store and feed failure",async t=>{
+  const {default:edge}=await import("../netlify/edge-functions/vehicle-pages.js");
+  const fs=require("node:fs"),old=global.fetch;
+  t.after(()=>{global.fetch=old;delete global.Netlify});
+  let enabled=false,calls=0;
+  global.Netlify={env:{get:()=>enabled?"yes":""}};
+  const one=rows.find(x=>x.id==="geely-coolray-super-max");
+  const other=rows.find(x=>x.id==="geely-coolray-battle-edition");
+  const edited=step(one,"price",{offer:{...one.offer,amount:9843}});
+  global.fetch=async url=>{
+    assert.equal(url.pathname,"/.netlify/functions/vehicle-feed");
+    calls++;
+    return Response.json(sync.snapshot({head:5,at:Date.now(),rows:rows.map(r=>r.id===one.id?edited:r)}));
+  };
+  const route=file=>edge(new Request("https://zhongguauto.com/"+file),{next:async()=>new Response(fs.readFileSync(file),{
+    headers:{"Content-Type":file.endsWith(".json")?"application/json":"text/html",etag:"base"}})});
+  assert.equal((await route("cars.json")).headers.get("etag"),"base");
+  assert.equal(calls,0);
+  enabled=true;
+  const changed=await route("cars.json");
+  assert.equal(changed.headers.get("X-Vehicle-Revision"),"5");
+  assert.equal(changed.headers.get("cache-control"),"no-store");
+  const cars=await changed.json();
+  assert.equal(cars.find(x=>x.id===one.id).publicOffer.amount,9843);
+  assert.equal(cars.find(x=>x.id===other.id).publicOffer.amount,9600);
+  assert.match(await (await route("new-cars.html")).text(),/9,843/);
+  global.fetch=async()=>{throw Error("Cache outage")};
+  assert.doesNotMatch(await (await route(b.id+".html")).text(),/6,500|name="sale_price"/);
+});

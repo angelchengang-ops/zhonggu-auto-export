@@ -37,7 +37,7 @@ function page(r,shell,lang="en"){
   return start+'<p>'+esc(c.caption)+'</p><div class="detail-grid"><div data-vehicle-gallery><img style="width:100%;max-height:480px;object-fit:contain" data-gallery-main src="/'+esc(c.cover)+'" alt="'+name+'">'+
     c.photos.map(p=>'<button type="button" data-gallery-src="/'+esc(p)+'" data-gallery-alt="'+name+'"><img width="72" loading="lazy" src="/'+esc(p)+'" alt="'+name+'"></button>').join("")+
     '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+esc(badge(r))+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
-    '<p>'+esc(c[lang]||c.description)+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(c.specs)+'</p>'+
+    '<p data-vehicle-copy="'+esc(json({en:c.description,ar:c.ar,fr:c.fr,ru:c.ru,es:c.es}))+'">'+esc(c[lang]||c.description)+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(c.specs)+'</p>'+
     '<a class="btn btn-primary" href="#contact">Request a quote</a></article></div></section>'+form+'</main>'+footer;
 }
 export function preview(r,shell,lang){

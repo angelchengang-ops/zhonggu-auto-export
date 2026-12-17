@@ -466,7 +466,15 @@ const stockRequest = model => t("form.stockRequest").replace("{model}", () => mo
 const updateMenuLabel = () => {
   if (menuToggle) menuToggle.setAttribute("aria-label", t(menuToggle.getAttribute("aria-expanded") === "true" ? "menu.close" : "menu.open"));
 };
+if(document.querySelector("[data-vehicle-copy]")){
+  const requested=new URLSearchParams(location.search).get("lang");
+  if(languageOptions.some(item=>item.value===requested))state.language=requested;
+}
 const applyLanguage = () => {
+  document.querySelectorAll("[data-vehicle-copy]").forEach(el=>{
+    const languageCopy=JSON.parse(el.dataset.vehicleCopy);
+    el.textContent=languageCopy[state.language]||languageCopy.en;
+  });
   const meta = languageOptions.find((item) => item.value === state.language) || languageOptions[0];
   document.documentElement.lang = state.language;
   document.documentElement.dir = meta.dir;
