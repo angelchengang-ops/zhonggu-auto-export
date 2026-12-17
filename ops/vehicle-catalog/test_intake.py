@@ -1,5 +1,5 @@
 import unittest
-from intake import recognize, allowed_image, generate
+from intake import config_lines, recognize, allowed_image, generate
 from unittest.mock import patch
 
 
@@ -17,6 +17,16 @@ class Recognition(unittest.TestCase):
         self.assertEqual(len(v["photos"]),1)
         self.assertNotIn("price",v)
         self.assertTrue(recognize(self.link, loader=lambda _: "<title>安全验证</title>")["blocked"])
+
+    def test_single_trim(self):
+        values = [{"specid": 75137, "value": "410"}, {"specid": 99999, "value": "555"}]
+        import json
+        data = {"result":{"paramtypeitems":[{"paramitems":[{"name":"CLTC纯电续航里程(km)","valueitems":values}]}]}}
+        script = "var config = " + json.dumps(data) + ";"
+        self.assertEqual(config_lines(script,"75137"), ["CLTC纯电续航里程(km)：410"])
+        doc = "<title>星愿 2026款 410km 自在版</title><script>" + script + "</script>"
+        self.assertEqual(recognize(self.link,loader=lambda _:doc)["facts"]["range"], "410 km")
+        self.assertEqual(config_lines("var config = alert(1)", "75137"), [])
 
     def test_scope(self):
         for url in ("http://example.org", "https://www.autohome.com.cn.other.com/spec/123/",

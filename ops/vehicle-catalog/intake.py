@@ -75,6 +75,30 @@ def allowed_image(url):
     return len(url) < 400 and url.isascii() and ".." not in url and IMAGE.fullmatch(url)
 
 
+def config_lines(html, sid):
+    """Read only plain JSON assigned to config, never execute source scripts."""
+    m = re.search(r"\b(?:var|let|const)\s+config\s*=\s*(?=\{)", html)
+    if not m:
+        return []
+    try:
+        spec, _ = json.JSONDecoder().raw_decode(html, m.end())
+        result = []
+        for group in spec["result"]["paramtypeitems"]:
+            for item in group["paramitems"]:
+                name = item["name"]
+                if not re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9()×./ -]{1,40}",name):
+                    continue
+                for value in item["valueitems"]:
+                    if str(value.get("specid")) != sid:
+                        continue
+                    val = value["value"]
+                    if isinstance(val,str) and re.fullmatch(r"[^<>{}\r\n;]{1,48}",val) and val != "-":
+                        result.append(name + "：" + val)
+        return result
+    except (KeyError, AttributeError, TypeError, ValueError, RecursionError):
+        return []
+
+
 def recognize(url, extra="", loader=read):
     spec = SPEC.fullmatch(url)
     if not spec or len(url) > 600 or len(extra) > 8000:
@@ -82,13 +106,16 @@ def recognize(url, extra="", loader=read):
     sid = spec[1]
     canonical = "https://car.autohome.com.cn/config/spec/" + sid + ".html"
     page = Source()
+    params = []
     if not extra.strip():
         try:
-            page.feed(loader(canonical))
+            html = loader(canonical)
+            page.feed(html)
+            params = config_lines(html, sid)
         except (ValueError, OSError, http.client.HTTPException):
             page = Source()
     title = (extra.strip().splitlines()[0] if extra.strip() else " ".join(page.title))[:200]
-    text = (extra.strip() or " ".join([title, *page.description, *page.text]))[:8000]
+    text = (extra.strip() or "\n".join([title, *params, *page.description, *page.text]))[:8000]
     blocked = not extra.strip() and (not title or re.search(r"安全验证|验证码|访问异常|请求异常|验证中心|访问受限|访问验证", title))
     if blocked:
         return {"spec": sid, "url": canonical, "blocked": True, "photos": [], "facts": {}}
@@ -107,8 +134,13 @@ def recognize(url, extra="", loader=read):
               "dimensions": "长宽高|长×宽×高", "battery": "电池容量|电池能量", "body": "车身结构"}
     for k, label in labels.items():
         candidates = re.findall(r"(?:^|[\s，,；;])(?:" + label + r")(?:\([^)]{1,8}\))?[\s:：]+([^\n，,；;|<>]{1,48})", text)
+        if k in facts and not extra.strip():
+            continue
         if len(set(candidates)) == 1 and not re.search(r"价格|售价|万元|指导价|[¥￥$]", candidates[0]):
             facts[k] = candidates[0].strip()
+            unit = re.search(r"(?:" + label + r")\(([A-Za-z0-9./·]{1,8})\)[\s:：]+" + re.escape(candidates[0]),text)
+            if unit and re.fullmatch(r"[\d.×xX* -]+",facts[k]):
+                facts[k] += " " + unit[1]
     if not re.fullmatch(r"(?:19|20)\d\d", facts.get("year", "")):
         facts.pop("year", None)
     return {"spec": sid, "url": canonical, "title": title, "facts": facts,
@@ -117,7 +149,7 @@ def recognize(url, extra="", loader=read):
 
 def generate(facts):
     # Optional model configured by the operator. Only structured vehicle facts leave this process.
-    cfg = Path("/run/vehicle-ai.json")
+    cfg = Path("/run/vehicle-model/vehicle-ai.json")
     if not cfg.is_file():
         return {"enabled": False}
     conf = json.loads(cfg.read_text(encoding="utf-8"))

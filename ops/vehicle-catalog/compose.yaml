@@ -40,6 +40,7 @@ services:
     volumes:
       - catalog_socket:/var/run/postgresql
       - ./private/vehicle.key:/run/vehicle.key:ro
+      - ./private/model:/run/vehicle-model:ro
     ports:
       - "127.0.0.1:${VEHICLE_PORT:-18756}:8080"
   backup:

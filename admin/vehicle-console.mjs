@@ -243,4 +243,5 @@ export function mount(data,api){
   $("reload").onclick=()=>send();
   $("sync").onclick=()=>send({action:"sync"});
   filter(location.hash==="#review"?"pending":"");message("");
+  if(location.hash==="#intake")show(null,"smart");
 }
