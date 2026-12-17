@@ -58,7 +58,12 @@ async function manage(event,user){
   const timeline=(before)=>catalog.gateway({action:"timeline",actor,id:b.id,before});
   if(b.action==="timeline"){
     check(Number.isSafeInteger(b.before)&&b.before>0);
-    return {entries:await timeline(b.before)};
+    const entries=await timeline(b.before);
+    if(entries.length<30&&catalog.published.some(c=>c.id===b.id)){
+      const base=unpack([0,[],catalog.published.map(source=>({id:source.id,source,draft:{},rev:0}))]);
+      entries.push({rev:0,actor:"初始目录",doc:base.rows.find(r=>r.id===b.id)});
+    }
+    return {entries};
   }
   const dir=await read(actor);
   if(b.action==="preview"){
@@ -71,8 +76,8 @@ async function manage(event,user){
   }
   if(b.action && b.action!=="sync"){
     const version=["restore","reprice"].includes(b.action);
-    if(version)check(Number.isSafeInteger(b.version)&&b.version>0);
-    const previous=version?(await timeline(b.version+1)).find(v=>v.rev===b.version)?.doc:null;
+    if(version)check(Number.isSafeInteger(b.version)&&b.version>=0);
+    const previous=version&&b.version===0?unpack([0,[],catalog.published.map(source=>({id:source.id,source,draft:{},rev:0}))]).rows.find(r=>r.id===b.id):version?(await timeline(b.version+1)).find(v=>v.rev===b.version)?.doc:null;
     if(version)check(previous,409);
     const doc=transition(dir.rows,b,actor,previous);
     if(b.action==="approve")await verifyImages(doc.live.photos);
