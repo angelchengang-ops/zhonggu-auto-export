@@ -79,6 +79,7 @@ export function start({api,rows,editor,thumbs,lock}){
         }
         $("uploads").value="";note("");
       });
+      if(!record.photos.length)$("photoState").textContent="未找到可用的候选车图，请上传有使用权的实拍图。";
       record.photos.forEach((url,i)=>{
         const b=document.createElement("button");b.type="button";b.textContent="查看候选图 "+(i+1);
         b.onclick=()=>run("正在读取候选图片…",async()=>{

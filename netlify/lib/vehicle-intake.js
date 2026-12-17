@@ -69,11 +69,18 @@ async function savePhoto(event,b){
   await store.set(hash,new Uint8Array(bytes),{onlyIfNew:true});
   return {path:"images/vehicle-media/"+hash+".webp"};
 }
+// A configuration page can contain only the site logo and navigation icons.
+function candidate(url){
+  return typeof url==="string"&&url.length<400&&!url.includes("..")&&
+    /^https:\/\/(?:[a-z0-9-]+\.)+autoimg\.cn\/[\w./-]+\.(?:jpe?g|png|webp)$/i.test(url)&&
+    !/^https:\/\/(?:x|z)\.autoimg\.cn\//i.test(url)&&
+    !/(?:\/|[_.-])(?:logo|icons?|avatar|qrcode|placeholder|slogan|sprite|default)(?:[_.\/-]|$)/i.test(url);
+}
 async function intake(event,b,actor){
   check(actor==="admin_chen",403);
   if(b.action==="uploadPhoto")return savePhoto(event,b);
   if(b.action==="photo"){
-    check(b.rights===true&&typeof b.url==="string"&&b.url.length<400);
+    check(b.rights===true&&candidate(b.url));
     return catalog.gateway({action:"photo",actor,url:b.url});
   }
   if(b.action==="generate"){
@@ -86,6 +93,6 @@ async function intake(event,b,actor){
   check(typeof extra==="string"&&extra.length<=8000);
   const source=await catalog.gateway({action:"recognize",actor,url:b.url,extra});
   check(source?.spec===spec&&Array.isArray(source.photos),503);
-  return {...source,draft:prepare(source.facts,spec)};
+  return {...source,photos:source.photos.filter(candidate),draft:prepare(source.facts,spec)};
 }
 module.exports={intake,mediaPath,media,prepare,specFrom,validateCopy};

@@ -82,3 +82,24 @@ test("recognition has no write or automatic commercial terms",async t=>{
   for(const k of ["fr","ru","ar","es","seo"])assert(published.content[k]);
   assert.equal(prepare({},"75137").brand,"");
 });
+
+test("exclude site graphics from both candidates and direct image requests",async t=>{
+  const previous=catalog.gateway;
+  t.after(()=>{catalog.gateway=previous});
+  const vehicle="https://car.autoimg.cn/album/vehicle.jpg";
+  const graphics=["https://x.autoimg.cn/www/common/images/logo_slogan_new_2x.png",
+    "https://z.autoimg.cn/fe/sidebar-pc/images/icon_questionnaire.png",
+    "https://z.autoimg.cn/zixun/www/site/common/images/inquire-entry-img.png",
+    "https://car.autoimg.cn/icons/logo.png","https://car.autoimg.cn/../test.jpg",
+    "https://car.autoimg.cn.invalid/car.jpg"];
+  let reads=0;
+  catalog.gateway=async b=>{
+    if(b.action==="recognize")return {spec:"75137",facts,photos:[...graphics,vehicle]};
+    reads++;return {bytes:"stub"};
+  };
+  assert.deepEqual((await intake({},{action:"recognize",url},actor)).photos,[vehicle]);
+  for(const url of graphics)await assert.rejects(intake({},{action:"photo",rights:true,url},actor));
+  assert.equal(reads,0);
+  await intake({},{action:"photo",url:vehicle,rights:true},actor);
+  assert.equal(reads,1);
+});

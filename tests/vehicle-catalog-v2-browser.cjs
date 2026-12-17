@@ -26,7 +26,7 @@ const edit="used-bestune-b70-2022";
      throw Error("offline test cache")
    };
    catalog.gateway=async input=>{
-     if(input.action==="recognize")return {spec:"75137",title:"星愿 2026款 410km 自在版",photos:[],
+     if(input.action==="recognize")return {spec:"75137",title:"星愿 2026款 410km 自在版",photos:["https://x.autoimg.cn/www/common/images/logo_slogan_new_2x.png"],
        facts:{brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",energy:"纯电动"}};
      if(input.action==="generate")return {enabled:false};
      if(input.action==="directory")return [head,Array.from(docs.values()),raw];
@@ -85,6 +85,8 @@ const edit="used-bestune-b70-2022";
      await page.fill("#originSpec","https://car.autohome.com.cn/config/spec/75137.html");
      await page.click("#recognize");
      await page.locator("#writeCopy").waitFor();
+     await page.getByText(/未找到可用的候选车图/).waitFor();
+     assert.equal(await page.locator("#candidates button").count(),0);
      assert(await fits());
      assert.equal(await page.inputValue("#f-id"),"autohome-75137");
      assert.equal(await page.inputValue("#f-mode"),"ask");
