@@ -45,8 +45,11 @@ async function refresh(event){
   const saved=await sync(await open(event),await read("refresh"));
   console.info("Vehicle cache verified",saved.head,saved.items.length);
 }
-async function verifyImages(images){
+async function verifyImages(images,event){
+  const {mediaPath,media}=require("./vehicle-intake");
   for(let i=0;i<images.length;i+=5)await Promise.all(images.slice(i,i+5).map(async path=>{
+    const match=mediaPath.exec(path);
+    if(match){check(await (await media(event)).getMetadata(match[1]),424);return}
     const url=new URL("/"+path,"https://zhongguauto.com");
     check(url.origin==="https://zhongguauto.com"&&url.pathname.startsWith("/images/"));
     const response=await fetch(url,{method:"HEAD",redirect:"error",signal:AbortSignal.timeout(3500)});
@@ -58,9 +61,12 @@ async function manage(event,user){
   check(actor==="admin_chen"&&user.role==="admin",403);
   let b={};
   if(event.httpMethod==="POST"){
-    check(!event.isBase64Encoded&&event.body&&Buffer.byteLength(event.body)<60000);
+    check(!event.isBase64Encoded&&event.body&&Buffer.byteLength(event.body)<1450000);
     try{b=JSON.parse(event.body)}catch{check(false)}
     check(b&&typeof b.action==="string");
+    if(b.action!=="uploadPhoto")check(Buffer.byteLength(event.body)<60000);
+    if(["recognize","generate","photo","uploadPhoto"].includes(b.action))
+      return require("./vehicle-intake").intake(event,b,actor);
   }
   const timeline=(before)=>catalog.gateway({action:"timeline",actor,id:b.id,before});
   if(b.action==="timeline"){
@@ -87,7 +93,7 @@ async function manage(event,user){
     const previous=version&&b.version===0?unpack([0,[],catalog.published.map(source=>({id:source.id,source,draft:{},rev:0}))]).rows.find(r=>r.id===b.id):version?(await timeline(b.version+1)).find(v=>v.rev===b.version)?.doc:null;
     if(version)check(previous,409);
     const doc=transition(dir.rows,b,actor,previous);
-    if(b.action==="approve")await verifyImages(doc.live.photos);
+    if(b.action==="approve")await verifyImages(doc.live.photos,event);
     const result=await catalog.gateway({action:"commit",head:dir.head,id:b.id,actor,rev:b.rev,
       event:b.action,reason:b.reason||"",doc});
     check(result?.rev===doc.rev&&result.head>dir.head,503);

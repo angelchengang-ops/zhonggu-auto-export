@@ -71,3 +71,9 @@
 
 [functions."crm-followup-reminders"]
   schedule = "*/5 * * * *"
+
+[[redirects]]
+  from = "/images/vehicle-media/*"
+  to = "/.netlify/functions/vehicle-photo?key=:splat"
+  status = 200
+  force = true

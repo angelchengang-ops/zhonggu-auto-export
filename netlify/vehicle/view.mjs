@@ -7,9 +7,79 @@ const json=x=>JSON.stringify(x).replaceAll("<","\\u003c");
 const number=s=>String(s).replace(/[^\d]/g,"");
 const currency=s=>/RMB|CNY|¥/i.test(s)?"RMB":"USD";
 const money=/(?:US\$|USD|CNY|RMB|\$|¥)\s*(?:3X,XXX|\d{1,3}(?:,\d{3})+|\d{4,8})\b|\b(?:\d{1,3}(?:,\d{3})+|\d{4,8})\s*(?:USD|RMB|CNY)\b/gi;
-const badge=r=>[stock[r.stock],r.offer.mode==="fob"?r.offer.port:"",r.offer.min?"Minimum order "+r.offer.min:"",r.offer.until&&r.offer.amount?"Valid through "+r.offer.until+" (China)":""] .filter(Boolean).join(" · ");
+const badge=(r,lang)=>[statusText(r,lang),r.offer.mode==="fob"?r.offer.port:"",r.offer.min?"Minimum order "+r.offer.min:"",r.offer.until&&r.offer.amount?"Valid through "+r.offer.until+" (China)":""] .filter(Boolean).join(" · ");
+// Status belongs to the catalogue. Historical photos, links and canonical URLs
+// retain their original identifiers even after availability changes.
+const nansha="/geely-coolray-ready-stock-nansha-port.html";
+const statusText=(r,lang="en")=>{
+  const i=["unknown","ready","order","sold","paused"].indexOf(r.stock);
+  return ({
+    fr:["Disponibilité à confirmer","En stock","Sur commande","Épuisé","Indisponible temporairement"],
+    ar:["يرجى تأكيد التوفر","متوفر في المخزون","متاح للطلب","نفد المخزون","غير متاح مؤقتًا"],
+    ru:["Уточните наличие","В наличии","Под заказ","Распродано","Временно недоступно"],
+    es:["Consultar disponibilidad","En stock","Bajo pedido","Agotado","No disponible temporalmente"],
+    fa:["استعلام موجودی","موجود","قابل سفارش","تمام شده","موقتاً ناموجود"]
+  })[lang]?.[i]||stock[r.stock]||stock.unknown;
+};
+function neutral(s){
+  return s.replace(/\bOnly one unit (?:is )?available\b/gi,"Confirm quantity")
+    .replace(/\bOnly one unit (?:is )?left\b/gi,"Confirm quantity")
+    .replace(/\bVehicle Already Located in Horgos, China\b/gi,"Horgos, China")
+    .replace(/\b(?:in stock|ready[- ]stock) from\b/gi,"from")
+    .replace(/\b(?:ready[- ]stock|ample stock) (?:vehicles?|units?)\b/gi,"vehicles")
+    .replace(/\b(?:stock location|current stock location)\b/gi,"Location")
+    .replace(/\b(?:ready[- ]stock|in stock) with\b/gi,"with")
+    .replace(/\b(?:in stock|ready[- ]stock) in Horgos\b/gi,"Horgos")
+    .replace(/\bReady Stock Information\b/gi,"Vehicle Information")
+    .replace(/\bis (?:now )?(?:available in |in )ready[- ]stock\b/gi,"is listed")
+    .replace(/is available as brand-new inventory/gi,"is listed as a new vehicle")
+    .replace(/\bActual ready-stock\b/gi,"Recorded footage of")
+    .replace(/\b(?:in stock(?: \/ ample stock)?|ready[- ]stock|ample stock|batch inventory available|only one unit available|batch stock|available to order|sold out|temporarily unavailable)\b/gi,"availability")
+    .replace(/(\w) availability at (Nansha|Horgos)/g,"$1 at $2")
+    .replace(/\ben stock\b/gi,"disponibilité").replace(/متوفر في المخزون/g,"حالة التوفر")
+    .replace(/\b(?:disponible inmediatamente|listo para entrega)\b/gi,"disponibilidad")
+    .replace(/в наличии/gi,"наличие по запросу");
+}
+function copy(s,r){
+  if(!s||/^(?:https?:|\/|images\/|videos\/|#)/i.test(s))return s;
+  if(r&&/^(?:ready[- ]stock|in stock|batch inventory available|available|available to order|sold out|temporarily unavailable|contact for availability|only one unit available)$/i.test(s.trim()))return statusText(r);
+  return neutral(s);
+}
+function availabilityFields(value,r){
+  if(typeof value==="string")return copy(value,r);
+  if(Array.isArray(value))return value.map(x=>availabilityFields(x,r));
+  if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,
+    /^(?:id|url|href|src|slug|image|images|photos|cover|path|canonicalPath|detailUrl|outputPath|@id|contentUrl|thumbnailUrl)$/i.test(k)?v:availabilityFields(v,r)]));
+  return value;
+}
+function availabilityMarkup(html,r,lang){
+  const status=r?statusText(r,lang):"";
+  // Only edit human-readable strings. Never rewrite arbitrary scripts or link paths.
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<[^>]+>|[^<]+/gi,part=>{
+    if(/^<script\b/i.test(part)){
+      if(!/^<script[^>]*application\/ld\+json/i.test(part))return part;
+      return part.replace(/^(<script[^>]*>)([\s\S]*?)<\/script>$/i,(_,start,src)=>{
+        try{return start+json(availabilityFields(JSON.parse(src),r))+"</script>"}catch{return part}
+      });
+    }
+    if(part.startsWith("<")){
+      if(/^<style|^<!--/i.test(part))return part;
+      if(r&&/name="inventory_type"/i.test(part))return part.replace(/value="[^"]*"/,'value="'+r.stock+'"');
+      return part.replace(/(\s(?:content|alt|title|aria-label|data-gallery-alt|data-message)=")([^"]*)"/gi,(_,k,v)=>k+copy(v,r)+'"');
+    }
+    if(!r){
+      if(/Review current ready stock,|used-car batches and ready stock by/i.test(part))
+        return part.replace(/ready stock/i,"vehicle availability");
+      // Keep educational articles about ready stock intact.
+      if(!/(?:Coolray|Binyue|Nansha|Horgos|Xiaoma|Yueyi|X1|B70|Full Option|Bestune)/i.test(part))return part;
+      return neutral(part);
+    }
+    return copy(part,r);
+  }).replace(/(<small>(?:Inventory status|Availability)<\/small>\s*<strong>)[^<]*(<\/strong>)/gi,
+    (a,p,q)=>r?p+status+q:a);
+}
 function schema(r){
-  const product={"@context":"https://schema.org","@type":"Product",name:r.title,url:abs+r.path};
+  const product={"@context":"https://schema.org","@type":"Product",name:copy(r.title,r),url:abs+r.path};
   if(r.content)product.image=r.content.photos.map(p=>abs+"/"+p);
   if(r.listed&&r.offer.amount)product.offers={"@type":"Offer",url:abs+r.path,price:r.offer.amount,
     priceCurrency:r.offer.currency==="RMB"?"CNY":"USD",...(r.offer.until?{priceValidUntil:r.offer.until}:{}),
@@ -17,10 +87,10 @@ function schema(r){
   return '<script type="application/ld+json">'+json(product)+'</script>';
 }
 function page(r,shell,lang="en"){
-  const c=r.content;
+  const c=availabilityFields(r.content,r);
   lang=["en","fr","es","ar","ru"].includes(lang)?lang:"en";
-  const name=esc(r.title), price=esc(r.label), url=abs+r.path;
-  const summary=r.listed?esc(c.seo||c[lang]||c.description):"This vehicle is currently unavailable.";
+  const name=esc(copy(r.title,r)), price=esc(r.label), url=abs+r.path;
+  const summary=r.listed?esc((c.seo||c[lang]||c.description)+" · "+statusText(r,lang)):"This vehicle is currently unavailable.";
   const footer=shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>/g,tag=>!r.listed?"":tag.replace(/href="([^"]+)"/,(_,base)=>
     'data-vehicle="'+name+'" href="'+base+'?text='+encodeURIComponent("Please confirm the current quotation and availability for "+r.title+"\n"+url)+'"'));
   const head=shell.assets.replace('<html lang="en">','<html lang="'+lang+'"'+(lang==="ar"?' dir="rtl"':'')+'>')+'<title>'+name+' | Zhonggu Auto</title><link rel="canonical" href="'+url+'">'+
@@ -36,7 +106,7 @@ function page(r,shell,lang="en"){
     .replaceAll("vehicle_detail",r.category+"_car_detail");
   return start+'<p>'+esc(c.caption)+'</p><div class="detail-grid"><div data-vehicle-gallery><img style="width:100%;max-height:480px;object-fit:contain" data-gallery-main src="/'+esc(c.cover)+'" alt="'+name+'">'+
     c.photos.map(p=>'<button type="button" data-gallery-src="/'+esc(p)+'" data-gallery-alt="'+name+'"><img width="72" loading="lazy" src="/'+esc(p)+'" alt="'+name+'"></button>').join("")+
-    '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+esc(badge(r))+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
+    '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+esc(badge(r,lang))+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
     '<p data-vehicle-copy="'+esc(json({en:c.description,ar:c.ar,fr:c.fr,ru:c.ru,es:c.es}))+'">'+esc(c[lang]||c.description)+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(c.specs)+'</p>'+
     '<a class="btn btn-primary" href="#contact">Request a quote</a></article></div></section>'+form+'</main>'+footer;
 }
@@ -45,7 +115,7 @@ export function preview(r,shell,lang){
 }
 export function view({base,shell},feed){
   const available=feed&&Array.isArray(feed.items);
-  const items=available?feed.items:base.map(({raw,...r})=>({...r,listed:false,stock:"paused",label:ask,offer:{mode:"ask",amount:null}}));
+  const items=available?feed.items.map(r=>feed.stale?{...r,stock:'unknown'}:r):base.map(({raw,...r})=>({...r,listed:false,stock:"paused",label:ask,offer:{mode:"ask",amount:null}}));
   const byId=new Map(items.map(r=>[r.id,r]));
   const byPath=new Map(items.map(r=>[r.path,r]));
   const byMoney=new Map();
@@ -73,7 +143,9 @@ export function view({base,shell},feed){
       if(c)Object.assign(row,{brand:c.brand,model:c.model,year:c.year,trimEn:c.trim,configuration:c.trim,
         title:{en:c.title},cardTitle:c.title,catalogCaption:c.caption,description:{en:c.description,ar:c.ar,es:c.es,ru:c.ru,fr:c.fr},
         image:c.cover,mainImage:c.cover,images:c.photos,catalogCover:c.cover,cardSubtitle:c.caption,detailSpecs:c.specs,metaDescription:c.seo});
-      if(r.stock!=="unknown")Object.assign(row,{inventoryStatusDisplay:stock[r.stock],inventoryStatusLabel:stock[r.stock],inventoryBadge:stock[r.stock],inventoryStatus:r.stock,supplyMode:stock[r.stock],filterTags:[]});
+      Object.assign(row,availabilityFields(row,r),{inventoryStatusDisplay:stock[r.stock],inventoryStatusLabel:stock[r.stock],
+        inventoryBadge:badge(r),inventoryStatus:r.stock,supplyMode:stock[r.stock],availabilityNote:badge(r),sold:false});
+      if("inventoryType" in row&&/stock|available/i.test(row.inventoryType))row.inventoryType=r.stock;
       if(r.path.startsWith('/vehicles/'))row.isUsed=r.category==="used";
       return {...row,id:r.id,category:r.category,type:r.category==="new"?"New Car":"Used Car",canonicalPath:r.path,
         catalogVisible:true,price:r.label,priceLabel:label(r),salePriceDisplay:r.label,salePriceDisplayZh:r.label,
@@ -96,7 +168,8 @@ export function view({base,shell},feed){
       if(r.content)card=card.replace(/(<img [^>]*src=")[^"]+"/,(_,p)=>p+"/"+esc(r.content.cover)+'"')
         .replace(/(<h3><a [^>]+>).*?<\/a>/,(_,p)=>p+esc(r.title)+"</a>")
         .replace(/<p class="vehicle-subtitle">.*?<\/p>/,()=>'<p class="vehicle-subtitle">'+esc(r.content.caption)+'</p>');
-      if(r.stock!=="unknown")card=card.replace(/<p class="vehicle-meta">.*?<\/p>/,()=>'<p class="vehicle-meta">'+esc(badge(r))+'</p>').replace(/<div class="vehicle-tags">.*?<\/div>/,"");
+      card=card.replace(/<div class="vehicle-tags">.*?<\/div>/,"");
+      card=availabilityMarkup(card,r,lang).replace(/<p class="vehicle-meta">.*?<\/p>/,()=>'<p class="vehicle-meta">'+esc(badge(r,lang))+'</p>');
       return "<!--v2-card-"+(cards.push(card)-1)+"-->";
     });
     result=revise(result,detail?.id);
@@ -116,25 +189,32 @@ export function view({base,shell},feed){
       }catch{return ""}
     });
     result=result.replace(/<a\b[^>]*href="(\/[^"]+)"[^>]*>[\s\S]*?<\/a>/gi,(a,path)=>byPath.get(path)?.listed===false?"":a);
+    const specific=detail||(path===nansha&&byId.get("geely-coolray-full-option"));
+    result=availabilityMarkup(result,specific||null,lang);
+    if(specific&&specific.listed){
+      result=result.replace(/(<title>[^<]*)(<\/title>)/i,(_,prefix,end)=>prefix+" · "+esc(statusText(specific,lang))+end)
+        .replace(/(<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content=")([^"]*)"/gi,
+          (_,k,v)=>k+v+" · "+esc(statusText(specific,lang))+'"');
+    }
+    if(path===nansha&&specific){
+      result=result.replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer">'+esc(statusText(specific,lang))+'</p>');
+    }
     if(detail){
       if(detail.content){
         result=result.replace(/(<img\b[^>]*data-gallery-main[^>]*src=")[^"]+"/gi,(_,p)=>p+"/"+esc(detail.content.cover)+'"')
           .replace(/(<meta\b[^>]*(?:og:image|twitter:image)[^>]*content=")[^"]+"/gi,(_,p)=>p+abs+"/"+esc(detail.content.cover)+'"');
       }
-      if(detail.stock!=="unknown"){
-        result=result.replace(/(<small>Inventory Status<\/small><strong>).*?<\/strong>/gi,(_,p)=>p+esc(stock[detail.stock])+"</strong>");
-        if(detail.stock==="order")result=result.replace(/Ready Stock|In Stock|Batch inventory available/gi,stock.order);
-      }
+
       result=result.replace(/(data-vehicle-price="|name="sale_price" value="|data-price=")[^"]*"/g,(_,p)=>p+esc(detail.label)+'"')
         .replace("</head>",schema(detail)+"</head>")
-        .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+esc(badge(detail))+'</p>');
+        .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+esc(badge(detail,lang))+'</p>');
     }
     // Discovery and non-JS fallback for new records. The existing grid renderer
     // replaces these, in the same order, after /cars.json becomes available.
     const category=path==="/used-cars.html"?"used":path==="/new-cars.html"?"new":null;
     if(category){
       const extra=items.filter(r=>r.listed&&r.category===category&&r.path.startsWith("/vehicles/")).map(r=>
-        '<article class="vehicle-card static-vehicle-card" data-vehicle-id="'+r.id+'"><a class="vehicle-image" href="'+r.path+'"><img src="/'+esc(r.content.cover)+'" alt="'+esc(r.title)+'"></a><div class="vehicle-body"><h3><a href="'+r.path+'">'+esc(r.title)+'</a></h3><p>'+esc(r.content.caption)+'</p><strong>'+esc(r.label)+'</strong></div></article>').join("");
+        '<article class="vehicle-card static-vehicle-card" data-vehicle-id="'+r.id+'"><a class="vehicle-image" href="'+r.path+'"><img src="/'+esc(r.content.cover)+'" alt="'+esc(r.title)+'"></a><div class="vehicle-body"><h3><a href="'+r.path+'">'+esc(r.title)+'</a></h3><p>'+esc(copy(r.content.caption,r))+'</p><p>'+esc(badge(r,lang))+'</p><strong>'+esc(r.label)+'</strong></div></article>').join("");
       result=result.replace(/(<div class="vehicle-grid[^>]*>)/,(_,p)=>p+extra);
     }
     return result.replace(/<!--v2-card-(\d+)-->/g,(_,n)=>cards[n]||"");

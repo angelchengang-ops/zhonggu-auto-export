@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 -B -m unittest test_intake.py
 # Never run against an existing installation, its secrets or its volumes.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ ! -e private && ! -e backups ]]
@@ -8,7 +9,7 @@ cd "$(dirname "$0")"
 target=$(mktemp -d "$RUNNER_TEMP/vehicle.XXXXXX")
 mkdir -p "$target/ops/vehicle-catalog"
 cp ../../cars.json "$target/"
-cp compose.yaml Dockerfile .dockerignore schema.sql gateway.py backup.sh seed.sql seed.py integration.py "$target/ops/vehicle-catalog/"
+cp compose.yaml Dockerfile .dockerignore schema.sql gateway.py intake.py backup.sh seed.sql seed.py integration.py "$target/ops/vehicle-catalog/"
 cd "$target/ops/vehicle-catalog"
 export VEHICLE_PORT=18759
 project="vehicle-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$$"

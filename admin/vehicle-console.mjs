@@ -15,7 +15,7 @@ const action=(name,label,primary=false)=>'<button type="button" data-act="'+name
 const body='<style>'+
 'body{background:#f4f7fa;color:#162d43}main{max-width:1280px}#bar,.tools,.btns,.filter,.two{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#bar{justify-content:space-between;margin:16px 0}.tools{margin:12px 0}.filter>*{flex:1 1 104px;min-width:0;max-width:100%}.filter #q{flex:2 1 210px}#list article{display:grid;grid-template-columns:126px 1fr auto;gap:15px;align-items:center;padding:17px;margin:10px 0;border:1px solid #dfe6ef;background:white;border-radius:14px}#list img{width:126px;height:88px;object-fit:contain;background:#f3f5f7;border-radius:9px}.btns{max-width:295px;justify-content:flex-end}.btns button{width:auto;padding:7px 11px}#list article>div{min-width:0}.cta,.cta:hover{background:#12558e;color:white;border-color:#12558e}.on,.off,.pending{padding:2px 7px;border-radius:5px;font-size:13px;display:inline-block}.on{color:#11644c;background:#def5ed}.off{color:#55657a;background:#edf1f5}.pending{color:#934902;background:#fff1d7}small{color:#536780}.notice{background:#e6eff8;color:#14517e;padding:10px 14px;border-radius:9px}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}#box{padding:20px;width:min(740px,95vw);max-height:92dvh;overflow:auto;border:none;border-radius:16px}#box.wide{width:min(1220px,97vw)}#box::backdrop{background:#0d233c88}#box label{display:block;font-weight:500;margin:4px 0}#box input,#box select,#box textarea{display:block;width:100%;max-width:100%;font:inherit;border:1px solid #ccd8e4;border-radius:8px;padding:9px;color:inherit}#box textarea{resize:vertical}#box .two>*{flex:1 1 230px;min-width:0}#box footer{position:sticky;bottom:-20px;background:white;padding:12px 0;z-index:2}#box #warning{color:#ae3e1c;flex-basis:100%}#box img{width:100%;height:130px;object-fit:contain}#box iframe{display:block;width:100%;height:54vh;border:1px solid #d7e0eb;margin:10px auto}#box section{padding:12px 0;border-bottom:1px solid #d7e0eb}#box h2,#list div,section{overflow-wrap:anywhere}#box fieldset{border:none;padding:0;min-width:0}#box p{white-space:pre-wrap}#box summary{cursor:pointer}#box button{margin:2px}.total{margin:18px 0 8px}.amount{font-weight:650;color:#114d86;margin-right:9px}'+
  '@media(max-width:850px){#list article{grid-template-columns:88px minmax(0,1fr);padding:12px;gap:10px}#list img{width:88px;height:68px}.btns{grid-column:1/-1;justify-content:start;gap:5px;max-width:none}.btns button{flex:1 0 auto;padding:6px 8px;font-size:14px}#list h2{font-size:16px}#box{padding:15px}#box footer{bottom:-15px}.filter input,.filter select{font-size:14px}}'+
-'</style><main><a href="/admin/">← 返回管理后台</a><div id="bar"><h1>车辆管理</h1><div class="tools"><button id="reload">刷新</button><button id="sync">重新同步</button><button class="cta" id="new">＋ 手动新增</button></div></div>'+
+'</style><main><a href="/admin/">← 返回管理后台</a><div id="bar"><h1>车辆管理</h1><div class="tools"><button id="reload">刷新</button><button id="sync">重新同步</button><button class="cta" id="smart">智能上架</button><button id="new">＋ 手动新增</button></div></div>'+
 '<div id="notice" role="status" class="notice"></div><div class="tools"><button id="all">全部车辆</button><button id="pending"></button></div>'+
 '<div class="filter"><input id="q" type="search" placeholder="品牌、车型、配置、年份或编号"><select id="kind" aria-label="车辆类型"><option value="">全部类型</option><option value="new">新车</option><option value="used">二手车</option></select>'+
 '<select id="status" aria-label="状态">'+options({"":"全部状态",on:"已上架",off:"已下架",...states},"")+'</select><select id="stock" aria-label="供应">'+options({"":"全部供应",...stocks},"")+'</select><select id="currency" aria-label="币种">'+options({"":"币种",USD:"USD",RMB:"RMB"},"")+'</select>'+
@@ -96,9 +96,9 @@ export function mount(data,api){
       ["brand","model","year","trim","title","caption"].map(k=>input(k,names[k],c[k],["brand","model","title"].includes(k)?"required":"")).join("")+'</div>'+
       '<h3>图片</h3><p>使用已获授权的站内图片路径，每行一张。点击缩略图选择封面。</p>'+
       input("cover","封面路径",c.cover,'placeholder="images/…" required')+'<label>图库<textarea name="photos" id="photos" rows="4">'+esc((c.photos||[]).join("\n"))+'</textarea></label><div id="thumbs" class="tools"></div>'+
-      '<h3>车辆资料</h3><p>价格由报价栏统一管理，请勿写入文案。</p>'+["description","specs","seo"].map(desc).join("")+
+      '<h3>车辆资料</h3><p>价格和供应由独立字段管理，请勿在文案中写入报价或承诺现货。</p>'+["description","specs","seo"].map(desc).join("")+
       '<details><summary>其他语言介绍</summary>'+["fr","ru","ar","es"].map(desc).join("")+'</details>'+
-      (!active?'<h3>初始报价</h3>'+pricing({mode:"ask",currency:"USD"}):"");
+      (!active?select("newStock","供应状态",{unknown:"待确认",ready:"现车",order:"可预订"},"unknown")+'<h3>初始报价</h3>'+pricing({mode:"ask",currency:"USD"}):"");
   }
   function thumbs(){
     const paths=[$("f-cover").value,...$("photos").value.split("\n")].map(p=>p.trim()).filter(p=>/^images\/[\w./ -]+$/.test(p)&&!p.includes(".."));
@@ -136,7 +136,9 @@ export function mount(data,api){
       if(!$("inside").childElementCount)$("inside").textContent="暂无修改记录";
     }catch(e){$("warning").textContent=e.message}
   }
+  let sourceSpec=null;
   function show(r,which){
+    sourceSpec=null;
     ++token;active=r;
     const c=r?.draft||r?.live;
     $("heading").textContent=r?c.title:"手动新增车辆";
@@ -147,6 +149,14 @@ export function mount(data,api){
     box.classList.toggle("wide",which==="review");
     box.showModal();box.scrollTop=0;
     let text="",buttons="";
+    if(which==="smart"){
+      $("heading").textContent="新车智能上架";$("actions").replaceChildren();
+      const current=token;
+      import("./vehicle-intake.mjs?v=20261217-1").then(({start})=>{
+        if(current===token&&box.open)sourceSpec=start({api,rows:data.rows,editor,thumbs,lock});
+      }).catch(()=>{$("warning").textContent="智能上架组件加载失败，请刷新。"});
+      return;
+    }
     if(which==="history"){history();return}
     if(which==="review"){
       const diff=Object.keys(names).filter(k=>JSON.stringify(c[k])!==JSON.stringify(r.live?.[k]));
@@ -193,6 +203,10 @@ export function mount(data,api){
     if(act==="create"||act==="edit"){
       request.content=Object.fromEntries(Object.keys(names).map(k=>[k,k==="photos"?f.photos.split("\n").map(p=>p.trim()).filter(Boolean):f[k]]));
     }
+    if(act==="create"){
+      request.stock=f.newStock;
+      if(sourceSpec)request.sourceSpec=sourceSpec();
+    }
     if(act==="price"||act==="create"){
       request.offer={mode:f.mode,amount:f.mode==="ask"?null:Number(f.amount),currency:f.currency,port:f.port||"",min:f.min?Number(f.min):null,until:f.until};
       const old=active?.offer,o=request.offer;
@@ -224,6 +238,7 @@ export function mount(data,api){
   }
   $("all").onclick=()=>filter("");
   $("pending").onclick=()=>filter("pending");
+  $("smart").onclick=()=>show(null,"smart");
   $("new").onclick=()=>show(null,"create");
   $("reload").onclick=()=>send();
   $("sync").onclick=()=>send({action:"sync"});

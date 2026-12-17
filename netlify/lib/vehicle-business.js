@@ -96,7 +96,18 @@ function transition(rows,b,actor,previous){
       r.listed=action==="list"; break;
     case "restore": case "edit": case "create":{
       check(r.state!=="pending",409);
-      if(action==="create")r.offer=price(b.offer);
+      if(action==="create"){
+        r.offer=price(b.offer);
+        if(b.stock!==undefined){
+          check(["unknown","ready","order"].includes(b.stock));
+          r.stock=b.stock;
+        }
+        if(b.sourceSpec){
+          check(typeof b.sourceSpec==="string"&&/^[1-9]\d{2,7}$/.test(b.sourceSpec)&&id==="autohome-"+b.sourceSpec);
+          check(!rows.some(x=>x.sourceSpec===b.sourceSpec),409);
+          r.sourceSpec=b.sourceSpec;
+        }
+      }
       const c=content(action==="restore"?previous?.live:b.content);
       check(!r.live||r.live.category===c.category);
       check((r.live&&identity(r.live)===identity(c))||!rows.some(other=>other.id!==id&&[other.live,other.draft].some(d=>d&&identity(d)===identity(c))),409);
@@ -104,6 +115,10 @@ function transition(rows,b,actor,previous){
     }
     case "submit":
       check(r.state==="draft"&&r.draft?.cover&&r.draft.description&&r.draft.title,409);
+      if(r.sourceSpec){
+        check(r.draft.category==="new"&&r.draft.year&&r.draft.trim&&r.draft.specs&&r.draft.seo,409);
+        check(!/[\u3400-\u9fff]/u.test([r.draft.title,r.draft.brand,r.draft.model,r.draft.trim,r.draft.description,r.draft.caption,r.draft.specs,r.draft.seo].join(" ")),423);
+      }
       r.state="pending";break;
     case "withdraw":case "reject":
       check(r.state==="pending"&&(action==="withdraw"||reason),409);

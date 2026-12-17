@@ -3,7 +3,7 @@ const {json} = auth;
 const catalog = require("../lib/vehicle-catalog");
 const review = require("../lib/vehicle-review");
 const business=require("../lib/vehicle-sync");
-const messages = {423:"请移除介绍中的固定报价，使用独立报价栏。",422:"调价超过 20% 或币种已变化，请再次确认。",424:"图片无法加载，请核对站内图片路径。",400:"请核对车辆、封面和展示说明",403:"本环境未开放此操作",404:"未找到车辆",
+const messages = {423:"请核对文案，移除固定报价、库存承诺或未翻译的中文。",422:"调价超过 20% 或币种已变化，请再次确认。",424:"图片无法加载，请核对站内图片路径。",400:"请核对车辆、封面和展示说明",403:"本环境未开放此操作",404:"未找到车辆",
   409:"车辆版本或来源已变化，请刷新核对。若已提交审核，请先查看现有申请。",
   503:"车辆服务暂时不可用，请刷新核对后再操作。"};
 exports.handler = async event => {

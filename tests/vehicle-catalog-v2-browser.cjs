@@ -20,6 +20,9 @@ const edit="used-bestune-b70-2022";
    global.fetch=async()=>new Response(null,{headers:{"content-type":"image/jpeg"}});
    require("../netlify/lib/employees").directory=async()=>{throw Error("offline test cache")};
    catalog.gateway=async input=>{
+     if(input.action==="recognize")return {spec:"75137",title:"星愿 2026款 410km 自在版",photos:[],
+       facts:{brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",energy:"纯电动"}};
+     if(input.action==="generate")return {enabled:false};
      if(input.action==="directory")return [head,Array.from(docs.values()),raw];
      if(input.action==="timeline")return events.filter(e=>e.doc.id===input.id&&e.rev<input.before).reverse();
      assert.equal(input.action,"commit"); assert.equal(input.head,head);
@@ -36,7 +39,7 @@ const edit="used-bestune-b70-2022";
          return route.fulfill({json:result});
        }catch(e){log.push(e.stack);return route.fulfill({status:500,json:{error:"mock failure"}})}
      }
-     if(["/admin/vehicles.html","/admin/vehicle-console.mjs"].includes(path))
+     if(["/admin/vehicles.html","/admin/vehicle-console.mjs","/admin/vehicle-intake.mjs"].includes(path))
        return route.fulfill({body:fs.readFileSync(path.slice(1)),contentType:path.endsWith("html")?"text/html; charset=utf-8":"text/javascript; charset=utf-8"});
      return route.abort();
    });
@@ -72,6 +75,24 @@ const edit="used-bestune-b70-2022";
      await open("test-49","review");await button("submit");await closed();
      await open("test-49","review");await button("approve");await closed();
      assert.equal(docs.get("test-49").doc.listed,true);
+     await page.click("#smart");
+     await page.fill("#originSpec","https://car.autohome.com.cn/config/spec/75137.html");
+     await page.click("#recognize");
+     await page.locator("#writeCopy").waitFor();
+     assert(await fits());
+     assert.equal(await page.inputValue("#f-id"),"autohome-75137");
+     assert.equal(await page.inputValue("#f-mode"),"ask");
+     await page.click("#writeCopy");
+     await page.getByText(/未配置车辆 AI/).waitFor();
+     await page.fill("#f-cover",raw[0].source.images[0]);
+     await button("create");await closed();
+     assert.equal(docs.get("autohome-75137").doc.live,null);
+     await open("autohome-75137","review");await button("submit");await closed();
+     await open("autohome-75137","review");await page.selectOption("#lang","fr");
+     await page.frameLocator("#frame").getByText(/Consultez la fiche/).waitFor();
+     await button("approve");await closed();
+     assert(docs.get("autohome-75137").doc.listed);
+     console.log("Verified isolated smart intake",width);
      console.log("Verified owner console, preview, history and 49th listing",width);
    }catch(e){console.error(log,await page.locator("body").innerText().then(t=>t.slice(-360)));throw e}
    await page.close();

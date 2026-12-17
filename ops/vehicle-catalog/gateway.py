@@ -5,7 +5,8 @@ import hmac
 import json
 import re
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import intake
 from pathlib import Path
 
 import psycopg
@@ -84,6 +85,10 @@ def edition(db, data):
 def execute(data):
     if not isinstance(data, dict) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", str(data.get("actor", ""))):
         raise Invalid()
+    if data.get("action") in ("recognize", "generate", "photo"):
+        if data["actor"] != "admin_chen":
+            raise Invalid()
+        return intake.handle(data)
     with psycopg.connect(host="/var/run/postgresql", dbname="vehicle_catalog",
                          user="vehicle_api", connect_timeout=2) as db:
         if data.get("action") in ("directory", "timeline", "commit"):
@@ -168,6 +173,6 @@ if __name__ == "__main__":
     key = Path("/run/vehicle.key").read_bytes().strip()
     if not re.fullmatch(b"[0-9a-f]{64}", key):
         raise SystemExit("Invalid vehicle key")
-    server = HTTPServer(("0.0.0.0", 8080), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
     server.key = key
     server.serve_forever()
