@@ -12,7 +12,8 @@ const shell={
     .replace(/(<input [^>]*name="(?:vehicle_id|vehicle_name|model_year|page_url|source_url|lead_source|source|sale_price|inventory_type|model)"[^>]*value=")[^"]*"/g,'$1"')
     .replace(/\sdata-stock-[\w-]+="[^"]*"/g,"")
     .replaceAll("used_car_detail","vehicle_detail"),
-  footer:extract(/<footer[\s\S]*$/)
+  footer:extract(/<footer[\s\S]*$/).replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>/g,tag=>
+    tag.replace(/ data-vehicle="[^"]*"/g,"").replace(/href="([^"?]+)\?[^"]*"/,(_,base)=>'href="'+base+'"'))
 };
 for(const [key,text] of Object.entries(shell)){
   const hit=text.match(/.{0,55}(?:6,500|bestune-b70|Used 2022).{0,35}/i);

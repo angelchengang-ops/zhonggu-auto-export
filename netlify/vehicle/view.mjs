@@ -20,13 +20,15 @@ function page(r,shell,lang="en"){
   const c=r.content;
   const name=esc(r.title), price=esc(r.label), url=abs+r.path;
   const summary=r.listed?esc(c.seo||c[lang]||c.description):"This vehicle is currently unavailable.";
+  const footer=shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>/g,tag=>!r.listed?"":tag.replace(/href="([^"]+)"/,(_,base)=>
+    'data-vehicle="'+name+'" href="'+base+'?text='+encodeURIComponent("Please confirm the current quotation and availability for "+r.title+"\n"+url)+'"'));
   const head=shell.assets+'<title>'+name+' | Zhonggu Auto</title><link rel="canonical" href="'+url+'">'+
     '<meta name="description" content="'+summary+'"><meta property="og:title" content="'+name+'"><meta property="og:description" content="'+summary+'">'+
     (c?'<meta property="og:image" content="'+abs+'/'+esc(c.cover)+'">':'')+schema(r)+'</head>';
   const start=head+'<body class="vehicle-detail-page seo-page" data-vehicle-id="'+r.id+'" data-vehicle-name="'+name+
     '" data-vehicle-year="'+esc(c?.year)+'" data-vehicle-url="'+url+'" data-vehicle-price="'+(r.listed?price:"")+'">'+
     shell.header+'<main style="padding:8rem 0 3rem"><section class="container"><h1>'+name+'</h1>';
-  if(!r.listed)return start+'<p>'+summary+'</p><a class="btn btn-primary" href="/'+r.category+'-cars.html">View similar vehicles</a></section></main>'+shell.footer;
+  if(!r.listed)return start+'<p>'+summary+'</p><a class="btn btn-primary" href="/'+r.category+'-cars.html">View similar vehicles</a></section></main>'+shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>[\s\S]*?<\/a>/g,"");
   const fields={vehicle_id:r.id,model:r.title,vehicle_name:r.title,model_year:c.year,inventory_type:r.stock,
     sale_price:r.label,page_url:url,source_url:url,lead_source:r.category+"_car_detail",source:r.category+"_car_detail"};
   const form=shell.form.replace(/(<input [^>]*name="([^"]+)"[^>]*value=")"/g,(all,p,k)=>Object.hasOwn(fields,k)?p+esc(fields[k])+'"':all)
@@ -35,7 +37,7 @@ function page(r,shell,lang="en"){
     c.photos.map(p=>'<button type="button" data-gallery-src="/'+esc(p)+'" data-gallery-alt="'+name+'"><img width="72" loading="lazy" src="/'+esc(p)+'" alt="'+name+'"></button>').join("")+
     '</div><article class="detail-card"><h2>'+label(r)+' · '+price+'</h2><p>'+esc(badge(r))+'</p><p>'+esc([c.brand,c.model,c.year,c.trim].filter(Boolean).join(" · "))+'</p>'+
     '<p>'+esc(c[lang]||c.description)+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(c.specs)+'</p>'+
-    '<a class="btn btn-primary" href="#contact">Request a quote</a></article></div></section>'+form+'</main>'+shell.footer;
+    '<a class="btn btn-primary" href="#contact">Request a quote</a></article></div></section>'+form+'</main>'+footer;
 }
 export function preview(r,shell,lang){
   return page(r,shell,lang).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<form\b/g,"<fieldset disabled").replaceAll("</form>","</fieldset>");

@@ -4,6 +4,7 @@ const fs=require("node:fs");
 const {published,checkedRows}=require("../netlify/lib/vehicle-catalog");
 const html=fs.readFileSync("admin/vehicles.html","utf8");
 (async()=>{
+  require("node:child_process").execFileSync(process.execPath,["tests/vehicle-catalog-v2-browser.cjs"],{stdio:"inherit"});
   const browser=await chromium.launch({headless:true});
   try {
     for(const width of [390,1280]){
