@@ -1,9 +1,13 @@
 "use strict";
 const catalog=require("./vehicle-catalog");
 const {unpack,project,check,transition,today}=require("./vehicle-business");
-const enabled=()=>process.env.VEHICLE_V2==="yes"&&process.env.CONTEXT==="production";
+const productionBuild=require("../vehicle/production.cjs");
+function production(context=process.env.CONTEXT,compiled=productionBuild){
+  return context ? context==="production" : compiled===true;
+}
+const enabled=()=>process.env.VEHICLE_V2==="yes"&&production();
 // Warm only the public read model while the static site and legacy admin remain live.
-const canRefresh=()=>enabled()||(process.env.VEHICLE_V2==="warm"&&process.env.CONTEXT==="production");
+const canRefresh=()=>enabled()||(process.env.VEHICLE_V2==="warm"&&production());
 const key="public-v2";
 const open=event=>require("./employees").directory(event,"zhonggu-public-vehicles-v2");
 async function read(actor){
@@ -38,7 +42,8 @@ async function cached(event){
 }
 async function refresh(event){
   if(!canRefresh())return;
-  await sync(await open(event),await read("refresh"));
+  const saved=await sync(await open(event),await read("refresh"));
+  console.info("Vehicle cache verified",saved.head,saved.items.length);
 }
 async function verifyImages(images){
   for(let i=0;i<images.length;i+=5)await Promise.all(images.slice(i,i+5).map(async path=>{
@@ -116,4 +121,4 @@ async function quote(body,event,load=cached){
   if(seen&&seen!==item.label)return {conflict:"The offer has changed. Refresh the page to confirm the latest price."};
   return {body:{...clean,salePrice:item.label,vehicleQuote:{...item.offer,head:feed.head,id},vehicleQuoteStatus:"current"}};
 }
-module.exports={enabled,canRefresh,current,refresh,cached,snapshot,sync,manage,quote};
+module.exports={production,enabled,canRefresh,current,refresh,cached,snapshot,sync,manage,quote};
