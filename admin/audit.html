@@ -135,6 +135,7 @@ async function setupNotifications(){
     el("dingForm").onsubmit=e=>{e.preventDefault();notifications()};
     panel.ontoggle=()=>{if(panel.open)notifications();else{requestId++;el("dingEntries").replaceChildren()}};
     panel.hidden=false;
+    if(location.hash==="#notifications")panel.open=true;
   }catch{ /* No private records without a verified role. */ }
 }
 load();pending();setupNotifications();
