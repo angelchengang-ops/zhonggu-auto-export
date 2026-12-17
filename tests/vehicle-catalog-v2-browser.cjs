@@ -1,0 +1,80 @@
+const assert=require("node:assert/strict");
+const {chromium}=require("playwright");
+const fs=require("node:fs");
+const catalog=require("../netlify/lib/vehicle-catalog");
+const {manage}=require("../netlify/lib/vehicle-sync");
+const user={id:"admin_chen",role:"admin"};
+const raw=catalog.published.map(source=>({id:source.id,source,rev:0,draft:{}}));
+const edit="used-bestune-b70-2022";
+(async()=>{
+ const browser=await chromium.launch();
+ try{
+ for(const width of [390,1280]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   page.setDefaultTimeout(5500);
+   const log=[];
+   page.on("pageerror",e=>log.push(e.message));
+   page.on("dialog",d=>d.accept());
+   let head=0;
+   const docs=new Map(),events=[];
+   global.fetch=async()=>new Response(null,{headers:{"content-type":"image/jpeg"}});
+   require("../netlify/lib/employees").directory=async()=>{throw Error("offline test cache")};
+   catalog.gateway=async input=>{
+     if(input.action==="directory")return [head,Array.from(docs.values()),raw];
+     if(input.action==="timeline")return events.filter(e=>e.doc.id===input.id&&e.rev<input.before).reverse();
+     assert.equal(input.action,"commit"); assert.equal(input.head,head);
+     const {id,doc,actor,event}=input;
+     assert.equal(docs.get(id)?.rev||0,input.rev);
+     docs.set(id,{id,rev:doc.rev,doc});events.push({rev:doc.rev,actor,event,doc});
+     return {head:++head,rev:doc.rev};
+   };
+   await page.route("**/*",async route=>{
+     const req=route.request(),path=new URL(req.url()).pathname;
+     if(path==="/api/admin/vehicles"){
+       try{
+         const result=await manage({httpMethod:req.method(),body:req.postData()},user);
+         return route.fulfill({json:result});
+       }catch(e){log.push(e.stack);return route.fulfill({status:500,json:{error:"mock failure"}})}
+     }
+     if(["/admin/vehicles.html","/admin/vehicle-console.mjs"].includes(path))
+       return route.fulfill({body:fs.readFileSync(path.slice(1)),contentType:path.endsWith("html")?"text/html; charset=utf-8":"text/javascript; charset=utf-8"});
+     return route.abort();
+   });
+   const button=(act)=>page.locator('#box [data-act="'+act+'"]').click();
+   const open=(id,act)=>page.locator('article[data-id="'+id+'"] [data-act="'+act+'"]').click();
+   const closed=async()=>{await page.waitForFunction(()=>!document.getElementById("box").open);assert.deepEqual(log,[])};
+   const fits=()=>page.evaluate(()=>[document.documentElement,...document.querySelectorAll("dialog[open]")].every(n=>n.scrollWidth<=n.clientWidth+1));
+   try{
+     await page.goto("https://vehicle.invalid/admin/vehicles.html");
+     await page.waitForFunction(()=>document.querySelectorAll("article").length===48);
+     assert(await fits());
+     await page.selectOption("#kind","used");assert.equal(await page.locator("article").count(),11);
+     await open(edit,"price");assert(await fits());
+     await page.fill("#f-amount","6800");await button("price");await closed();
+     assert.equal(docs.get(edit).doc.offer.amount,6800);
+     await open(edit,"unlist");await button("unlist");await closed();
+     await open(edit,"edit");assert(await fits());await page.fill('[name="caption"]',"New caption");
+     await button("edit");await closed();
+     await open(edit,"review");await button("mobile");await button("submit");await closed();
+     await page.click("#pending");await open(edit,"review");
+     await page.selectOption("#lang","ar");
+     await page.frameLocator("#frame").locator("h1").waitFor();
+     await button("approve");await closed();
+     assert.equal(docs.get(edit).doc.listed,false);
+     await page.click("#all");await open(edit,"list");await button("list");await closed();
+     await open(edit,"history");await page.locator('#inside button[data-version="0"][data-act="reprice"]').click();await closed();
+     assert.equal(docs.get(edit).doc.offer.amount,6500);
+     await page.click("#new");
+     for(const [name,value] of Object.entries({id:"test-49",model:"Test",brand:"Fixture",title:"Fixture Test",cover:raw[0].source.images[0],description:"Example description"}))
+       await page.fill('#inside [name="'+name+'"]',value);
+     await button("create");await closed();
+     assert.equal(await page.locator("article").count(),49);
+     await open("test-49","review");await button("submit");await closed();
+     await open("test-49","review");await button("approve");await closed();
+     assert.equal(docs.get("test-49").doc.listed,true);
+     console.log("Verified owner console, preview, history and 49th listing",width);
+   }catch(e){console.error(log,await page.locator("body").innerText().then(t=>t.slice(-360)));throw e}
+   await page.close();
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

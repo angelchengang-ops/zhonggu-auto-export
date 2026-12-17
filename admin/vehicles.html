@@ -70,9 +70,15 @@ async function load(message=""){
   if(loading)return;
   loading=true;el("refresh").disabled=true;el("notice").textContent="正在加载…";
   const pending=setTimeout(()=>{el("notice").textContent="正在从车辆库读取最新数据，请稍候…";},3500);
-  try{const data=await api();items=data.rows;canReview=data.reviewEnabled;render();el("notice").textContent=message;}
+  try{const data=await api();
+    if(data.v2){
+      const consoleV2=await import("./vehicle-console.mjs?v=20261217-1");
+      consoleV2.mount(data,api);
+      return;
+    }
+    items=data.rows;canReview=data.reviewEnabled;render();el("notice").textContent=message;}
   catch(e){items=[];el("rows").replaceChildren();el("count").textContent="车辆目录未加载";el("notice").textContent=e.message;}
-  finally{clearTimeout(pending);loading=false;el("refresh").disabled=false;}
+  finally{clearTimeout(pending);loading=false;if(el("refresh"))el("refresh").disabled=false;}
 }
 function edit(r){
   current=r;el("title").textContent=nameOf(r.car);el("info").textContent="现有报价 "+priceOf(r.car)+" · 草稿版本 "+r.rev;

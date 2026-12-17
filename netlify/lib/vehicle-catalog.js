@@ -23,7 +23,7 @@ async function gateway(payload) {
       url.search || url.hash || url.username || url.password || !/^[a-f0-9]{64}$/.test(key)) fail(503);
   const body = JSON.stringify(payload);
   // A slow NAS transfer must not trigger a second write. Sign each read attempt separately.
-  const list = payload.action === "list";
+  const list = ["list","directory","timeline"].includes(payload.action);
   for (let attempt=0; ; attempt++) {
     const ts = String(Math.floor(Date.now()/1000));
     const sig = crypto.createHmac("sha256", key).update(ts + "." + body).digest("hex");

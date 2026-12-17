@@ -168,6 +168,12 @@ exports.handler = async (event) => {
         message: ["Listing: " + listing.href, firstValue(body.message)].filter(Boolean).join("\n")
       };
     }
+    if(!isTest&&!isClickEvent&&process.env.VEHICLE_V2==="yes"&&process.env.CONTEXT==="production"){
+      const {quote}=require("../lib/vehicle-sync");
+      const verified=await quote(body,event);
+      if(verified.conflict)return json(409,{ok:false,error:verified.conflict,vehicleChanged:true});
+      body=verified.body;
+    }
     lead = normalizeLead(body, event, { kind: isClickEvent ? "whatsapp_click" : "website", isTest });
     assertLead(lead, isClickEvent);
 

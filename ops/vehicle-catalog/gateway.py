@@ -32,11 +32,62 @@ def validate(source, draft):
         raise Invalid()
 
 
+def edition(db, data):
+    action, actor = data["action"], data["actor"]
+    if action == "directory":
+        # A single statement pins the journal watermark to the exact rows.
+        return list(db.execute("""
+            SELECT coalesce((SELECT max(sequence) FROM catalog.journal),0),
+              coalesce((SELECT jsonb_agg(jsonb_build_object(
+                'id',id,'rev',rev,'doc',document) ORDER BY id) FROM catalog.edition),'[]'),
+              (SELECT jsonb_agg(jsonb_build_object('id',id,'source',source,
+                'draft',listing,'rev',revision) ORDER BY position) FROM catalog.vehicle)
+        """).fetchone())
+    key = data.get("id")
+    if not isinstance(key, str) or not re.fullmatch("[a-z0-9-]{1,120}", key):
+        raise Invalid()
+    if action == "timeline":
+        return [dict(zip(("rev","actor","event","reason","at","doc"), row))
+                for row in db.execute("""
+                  SELECT rev,actor,event,reason,recorded::text,document
+                    FROM catalog.journal WHERE id=%s AND rev<%s ORDER BY rev DESC LIMIT 30
+                """, (key, int(data.get("before", 2**53))))]
+    rev, doc, event = data.get("rev"), data.get("doc"), data.get("event")
+    reason = data.get("reason", "")
+    if (action != "commit" or type(rev) is not int or rev < 0 or
+            event not in ("create","edit","submit","withdraw","reject","approve",
+                          "price","supply","list","unlist","restore","reprice") or
+            not isinstance(reason, str) or len(reason) > 240 or
+            not isinstance(doc, dict) or not isinstance(doc.get("offer"), dict) or
+            type(doc.get("listed")) is not bool or (doc["listed"] and not doc.get("live"))):
+        raise Invalid()
+    # Serialize short commits only. A stale reader cannot overwrite another SKU
+    # or pass the cross-SKU duplicate check using an obsolete directory.
+    db.execute("SELECT pg_advisory_xact_lock(18756,2)")
+    head = db.execute("SELECT coalesce(max(sequence),0) FROM catalog.journal").fetchone()[0]
+    if data.get("head") != head:
+        raise Conflict()
+    if rev == 0:
+        result = db.execute("""INSERT INTO catalog.edition VALUES (%s,1,%s)
+                               ON CONFLICT DO NOTHING""", (key, Jsonb(doc)))
+    else:
+        result = db.execute("""UPDATE catalog.edition SET rev=rev+1, document=%s
+                               WHERE id=%s AND rev=%s""", (Jsonb(doc), key, rev))
+    if result.rowcount != 1:
+        raise Conflict()
+    seq = db.execute("""INSERT INTO catalog.journal(id,rev,actor,event,reason,document)
+                         VALUES (%s,%s,%s,%s,%s,%s) RETURNING sequence""",
+                     (key, rev+1, actor, event, reason, Jsonb(doc))).fetchone()[0]
+    return {"rev": rev+1, "head": seq}
+
+
 def execute(data):
     if not isinstance(data, dict) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", str(data.get("actor", ""))):
         raise Invalid()
     with psycopg.connect(host="/var/run/postgresql", dbname="vehicle_catalog",
                          user="vehicle_api", connect_timeout=2) as db:
+        if data.get("action") in ("directory", "timeline", "commit"):
+            return edition(db, data)
         if data.get("action") == "list":
             rows = db.execute("SELECT id,source,listing,revision FROM catalog.vehicle ORDER BY position").fetchall()
             if not rows:
@@ -97,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length < 8192:
+            if not 0 < length < 131072:
                 return self.reply(413)
             raw = self.rfile.read(length)
             if not verify(self.server.key, self.headers.get("X-Time", ""),

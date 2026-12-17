@@ -61,3 +61,16 @@ current = call()[1]
 assert [v['source'] for v in current] == cars and current[1:] == rows[1:]
 assert current[0]['rev'] == 1 and current[0]['draft']['visible'] is False
 print('48/48 original documents equal. Invalid signatures, stale writes and unapproved fields rejected.')
+
+status, (head, editions, baseline) = call('directory', compressed=True)
+assert status == 200 and head == 0 and not editions and baseline == current
+candidate = dict(id='ci-vehicle-49', rev=1, offer={'mode':'ask'}, listed=False, live=None)
+def add_candidate(n):
+    return call('commit', head=head, id=candidate['id'], rev=0, event='create', doc=candidate)[0]
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    assert sorted(pool.map(add_candidate, [1,2])) == [200,409]
+status, (new_head, items, sources) = call('directory')
+assert new_head > head and items[0]['doc'] == candidate and sources == baseline
+assert call('timeline', id=candidate['id'])[1][0]['doc'] == candidate
+assert call('commit',head=new_head,id=candidate['id'],rev=0,event='edit',doc=candidate)[0]==409
+print('Additive 49th vehicle, atomic journal, concurrent write rejection and original rows verified.')
