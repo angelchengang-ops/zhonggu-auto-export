@@ -19,6 +19,12 @@ function initial(row){
     specs:word(c.detailSpecs)||["engine","transmission","fuel","mileage","availableColor","location"].filter(k=>word(c[k])).map(k=>k+": "+word(c[k])).join("\n"),
     seo:word(c.metaDescription),fr:word(c.description?.fr),ar:word(c.description?.ar),
     es:word(c.description?.es),ru:word(c.description?.ru)};
+  // Legacy descriptions can contain a hardcoded price, including in translations.
+  // Keep commercial terms out of editable copy and fetch them only from the offer.
+  for(const key of ["description","seo","caption","fr","ar","es","ru","specs"]){
+    if(raw)live[key]=live[key].replaceAll(raw,"the current listed price")
+      .replace(/(?:US\$|USD|RMB|CNY|\$)\s*\d[\d,]{3,}|\d[\d,]{3,}\s*(?:USD|RMB|CNY)/gi,"the current listed price");
+  }
   const draft=row.rev?{...live,cover:row.fields.cover||cover,caption:row.fields.caption}:null;
   return {id:c.id,rev:0,live,draft,state:draft?"draft":"clean",stock:"unknown",listed:row.live.visible,
     offer:{amount:amount||null,currency:/RMB/.test(raw)?"RMB":"USD",mode:!amount?"ask":c.salePriceDisplay||!c.fobPriceDisplay?"sale":"fob",
@@ -45,6 +51,9 @@ function content(input){
       ["description","fr","ru","ar","es"].includes(k)?2000:200);
   }
   check(["new","used"].includes(out.category)&&out.title&&out.brand&&out.model&&(!out.year||/^(19|20)\d\d$/.test(out.year)));
+  for(const key of ["title","caption","description","specs","seo","fr","ar","es","ru"]){
+    check(!/(?:US\$|USD|RMB|CNY|\$)\s*\d[\d,]{3,}|\d[\d,]{3,}\s*(?:USD|RMB|CNY)/i.test(out[key]),423);
+  }
   check(Array.isArray(input.photos)&&input.photos.length<=30);
   out.photos=[...new Set([out.cover,...input.photos].filter(Boolean).map(p=>{
     check(typeof p==="string" && /^images\/[\w./ -]+\.(png|jpe?g|avif|webp)$/i.test(p)&&!p.includes("..")&&p.length<=400);
@@ -90,7 +99,7 @@ function transition(rows,b,actor,previous){
       if(action==="create")r.offer=price(b.offer);
       const c=content(action==="restore"?previous?.live:b.content);
       check(!r.live||r.live.category===c.category);
-      check(!rows.some(other=>other.id!==id&&[other.live,other.draft].some(d=>d&&identity(d)===identity(c))),409);
+      check((r.live&&identity(r.live)===identity(c))||!rows.some(other=>other.id!==id&&[other.live,other.draft].some(d=>d&&identity(d)===identity(c))),409);
       r.draft=c; r.state="draft"; r.note="";break;
     }
     case "submit":

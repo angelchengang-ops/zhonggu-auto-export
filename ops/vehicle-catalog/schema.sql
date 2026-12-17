@@ -36,8 +36,7 @@ ALTER ROLE vehicle_api SET statement_timeout='3s';
 ALTER ROLE vehicle_api SET lock_timeout='1s';
 -- Additive migration. Original rows remain immutable inventory evidence.
 CREATE TABLE IF NOT EXISTS catalog.edition (
-  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9-]{1,120}
-),
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9-]{1,120}$'),
   rev bigint NOT NULL CHECK (rev > 0),
   document jsonb NOT NULL CHECK (jsonb_typeof(document)='object')
 );

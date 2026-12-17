@@ -37,7 +37,7 @@ mkdir private backups
 openssl rand -hex 32 > private/vehicle.key
 chmod 400 private/vehicle.key
 sudo chown 17772 private/vehicle.key
-dc up -d --build --wait --wait-timeout 120
+dc up -d --build --wait --wait-timeout 120 || { dc logs db --tail=25; exit 1; }
 db() { dc exec -T -u postgres db "$@"; }
 sql() { db psql -XAt -v ON_ERROR_STOP=1 -d vehicle_catalog "$@"; }
 python3 seed.py | sql

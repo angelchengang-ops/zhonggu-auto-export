@@ -61,6 +61,14 @@ async function manage(event,user){
     return {entries:await timeline(b.before)};
   }
   const dir=await read(actor);
+  if(b.action==="preview"){
+    const r=dir.rows.find(r=>r.id===b.id);
+    check(r&&r.rev===b.rev&&r.draft,409);
+    const lang=["ar","es","fr","ru"].includes(b.lang)?b.lang:"en";
+    const {preview}=await import("../vehicle/view.mjs");
+    const {default:site}=await import("../vehicle/shell.mjs");
+    return {html:preview(project({...r,live:r.draft,edited:true,listed:true}),site.shell,lang)};
+  }
   if(b.action && b.action!=="sync"){
     const version=["restore","reprice"].includes(b.action);
     if(version)check(Number.isSafeInteger(b.version)&&b.version>0);

@@ -351,7 +351,7 @@ class DataEngine {
       Object.assign(settings,JSON.parse(el.textContent));
     });
     this.rawCars = cars.map(car => {
-      const edit=settings[car.id];
+      const edit=car.publicOffer?null:settings[car.id];
       const original=car.mainImage || car.image || car.images?.[0] || "";
       if(!edit || edit.sourceCover!==original) return Object.freeze({...car});
       return Object.freeze({...car,catalogCaption:edit.caption,catalogVisible:edit.visible,
@@ -761,7 +761,7 @@ const makeVehicleCard = (car, type = "new") => {
       ${description ? `<p class="vehicle-description">${escapeHtml(description)}</p>` : ""}
       ${type === "used" ? `<div class="vehicle-media-actions"><a class="media-action-btn" href="${href}">View Details</a>${video ? `<a class="media-action-btn media-action-video" href="${video}" target="_blank" rel="noopener">Play Video</a>` : ""}</div>` : ""}
     </div>
-    <div class="vehicle-footer"><div class="price"><small>${escapeHtml(type === "used" ? "Sale Price" : t("car.fob_price"))}</small><strong>${escapeHtml(price)}</strong></div><a class="vehicle-fob-btn js-inquiry-cta" href="#contact" ${quoteAttrs}>Request FOB Quote</a></div>
+    <div class="vehicle-footer"><div class="price"><small>${escapeHtml(car.publicOffer?car.priceLabel:type === "used" ? "Sale Price" : t("car.fob_price"))}</small><strong>${escapeHtml(price)}</strong></div><a class="vehicle-fob-btn js-inquiry-cta" href="#contact" ${quoteAttrs}>Request FOB Quote</a></div>
   `;
   const img = card.querySelector("img");
   img.addEventListener("error", () => {
@@ -1219,6 +1219,7 @@ const submitInquiryToCrm = async (payload) => {
   const text = await response.text();
   let result = {};
   try { result = text ? JSON.parse(text) : {}; } catch { result = {}; }
+  if(result.vehicleChanged)throw Object.assign(new Error(result.error),{vehicleChanged:true});
   const apiStatus = { status: response.status, ok: response.ok, stored: result.stored, id: result.id, source: result.source, storage: result.storage };
   console.info("Zhonggu CRM API response", apiStatus);
   console.info("inquiry api status", apiStatus);
@@ -1583,7 +1584,7 @@ const bindInquiryForms = () => {
       } catch (error) {
         form.dataset.submitting = "false";
         console.error("Inquiry submission failed", error);
-        window.alert(form.dataset.errorLabel || form.dataset.localizedError || (document.documentElement.lang === "fa" ? "ارسال انجام نشد. لطفاً دوباره تلاش کنید یا با فروش تماس بگیرید." : document.documentElement.lang === "ar" ? "تعذر الإرسال. حاول مرة أخرى أو تواصل مع فريق المبيعات." : "Submission failed. Please try again or contact our sales team."));
+        window.alert(error.vehicleChanged?error.message:form.dataset.errorLabel || form.dataset.localizedError || (document.documentElement.lang === "fa" ? "ارسال انجام نشد. لطفاً دوباره تلاش کنید یا با فروش تماس بگیرید." : document.documentElement.lang === "ar" ? "تعذر الإرسال. حاول مرة أخرى أو تواصل مع فريق المبيعات." : "Submission failed. Please try again or contact our sales team."));
         if (submitButton) {
           submitButton.disabled = false;
           submitButton.textContent = originalLabel;
@@ -1608,3 +1609,31 @@ ensureInquiryFormFields();
 bindInquiryForms();
 bindAfricaMarketTracking();
 if (document.body.classList.contains("company-page")) window.setInterval(updateCompanyMedia, 15000);
+
+(() => {
+  const revision=document.querySelector('meta[name="vehicle-version"]')?.content;
+  if(!revision)return;
+  let editing=false,busy=false;
+  document.addEventListener("input",e=>{if(e.target.closest("form.inquiry-form"))editing=true});
+  async function refreshOffers(){
+    if(document.hidden||busy)return;
+    busy=true;
+    try{
+      const feed=await fetch("/.netlify/functions/vehicle-feed",{cache:"no-store",signal:AbortSignal.timeout(5000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+      const key=[feed?.head??-1,feed?.stale?1:0,Math.floor((Date.now()+28800000)/86400000)].join("-");
+      if(key===revision)return;
+      if(!editing&&!document.querySelector('[data-submitting="true"]')){location.reload();return}
+      if(!document.getElementById("vehicle-change")){
+        const note=document.createElement("aside");
+        note.id="vehicle-change";
+        note.setAttribute("role","alert");
+        note.style.cssText="position:fixed;inset:0 0 auto;z-index:100000;background:#fff3ce;padding:14px;color:#332900;text-align:center";
+        note.textContent="Availability or pricing may have changed. Please confirm the latest offer. ";
+        const btn=document.createElement("a");btn.href=location.href;btn.target="_blank";btn.rel="noopener";btn.textContent="Check in a new tab";
+        note.append(btn);document.body.prepend(note);
+      }
+    }finally{busy=false}
+  }
+  setInterval(refreshOffers,45000);
+  document.addEventListener("visibilitychange",refreshOffers);
+})();
