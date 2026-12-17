@@ -10,6 +10,7 @@ const shell={
     .replace(/<div class="contact-intro">[\s\S]*?<\/div>/,'<div class="contact-intro"><h2>Request a quotation</h2></div>')
     .replace(/<textarea([^>]*)>[\s\S]*?<\/textarea>/,'<textarea$1></textarea>')
     .replace(/(<input [^>]*name="(?:vehicle_id|vehicle_name|model_year|page_url|source_url|lead_source|source|sale_price|inventory_type|model)"[^>]*value=")[^"]*"/g,'$1"')
+    .replace(/\sdata-stock-[\w-]+="[^"]*"/g,"")
     .replaceAll("used_car_detail","vehicle_detail"),
   footer:extract(/<footer[\s\S]*$/)
 };
