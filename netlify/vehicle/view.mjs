@@ -24,7 +24,8 @@ const statusText=(r,lang="en")=>{
 const statusMap=(r,full=true)=>Object.fromEntries(["en","fr","ar","es","ru","fa"].map(lang=>[lang,full?badge(r,lang):statusText(r,lang)]));
 const statusSpan=(r,lang,full=true)=>'<span data-vehicle-copy="'+esc(json(statusMap(r,full)))+'">'+esc(full?badge(r,lang):statusText(r,lang))+'</span>';
 function neutral(s){
-  return s.replace(/\bOnly one unit (?:is )?available\b/gi,"Confirm quantity")
+  return s.replace(/, LFP battery and ample stock/gi,", and an LFP battery")
+    .replace(/\bOnly one unit (?:is )?available\b/gi,"Confirm quantity")
     .replace(/\bOnly one unit (?:is )?left\b/gi,"Confirm quantity")
     .replace(/\bVehicle Already Located in Horgos, China\b/gi,"Horgos, China")
     .replace(/\b(?:in stock|ready[- ]stock) from\b/gi,"from")
@@ -101,7 +102,7 @@ function page(r,shell,lang="en"){
   const start=head+'<body class="vehicle-detail-page seo-page" data-vehicle-id="'+r.id+'" data-vehicle-name="'+name+
     '" data-vehicle-year="'+esc(c?.year)+'" data-vehicle-url="'+url+'" data-vehicle-price="'+(r.listed?price:"")+'">'+
     shell.header+'<main style="padding:8rem 0 3rem"><section class="container"><h1>'+name+'</h1>';
-  if(!r.listed)return start+'<p>'+summary+'</p><a class="btn btn-primary" href="/'+r.category+'-cars.html">View similar vehicles</a></section></main>'+shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>[\s\S]*?<\/a>/g,"");
+  if(!r.listed)return start+(["sold","paused"].includes(r.stock)?'<p>'+statusSpan(r,lang,false)+'</p>':'')+'<p>'+summary+'</p><a class="btn btn-primary" href="/'+r.category+'-cars.html">View similar vehicles</a></section></main>'+shell.footer.replace(/<a\b[^>]*data-whatsapp-bubble[^>]*>[\s\S]*?<\/a>/g,"");
   const fields={vehicle_id:r.id,model:r.title,vehicle_name:r.title,model_year:c.year,inventory_type:r.stock,
     sale_price:r.label,page_url:url,source_url:url,lead_source:r.category+"_car_detail",source:r.category+"_car_detail"};
   const form=shell.form.replace(/(<input [^>]*name="([^"]+)"[^>]*value=")"/g,(all,p,k)=>Object.hasOwn(fields,k)?p+esc(fields[k])+'"':all)
@@ -163,7 +164,8 @@ export function view({base,shell},feed){
     let result=source.replace(/<article\b[^>]*>[\s\S]*?<\/article>/gi,block=>{
       const id=block.match(/data-vehicle-id="([^"]+)"/)?.[1];
       const r=byId.get(id)||byPath.get(block.match(/href="(\/[^"]+)"/)?.[1]);
-      if(!r||!/(?:vehicle-card|car-card|related-|recommend)/i.test(block))return block;
+      const offerCard=/<article[^>]*class="[^"]*seo-card/i.test(block)&&/<img\b/i.test(block)&&/<strong>/i.test(block);
+      if(!r||(!offerCard&&!/(?:vehicle-card|car-card|related-|recommend)/i.test(block)))return block;
       if(!r.listed)return "";
       let card=revise(block,r.id).replace(/(<div class="price"><small>).*?(<\/small><strong>).*?<\/strong>/,
         (_,a,b)=>a+label(r)+b+esc(r.label)+"</strong>");
@@ -172,6 +174,7 @@ export function view({base,shell},feed){
         .replace(/<p class="vehicle-subtitle">.*?<\/p>/,()=>'<p class="vehicle-subtitle">'+esc(r.content.caption)+'</p>');
       card=card.replace(/<div class="vehicle-tags">.*?<\/div>/,"");
       card=availabilityMarkup(card,r,lang).replace(/<p class="vehicle-meta">.*?<\/p>/,()=>'<p class="vehicle-meta">'+statusSpan(r,lang)+'</p>');
+      if(offerCard)card=card.replace("</article>",()=>'<p class="vehicle-offer">'+statusSpan(r,lang,false)+'</p></article>');
       return "<!--v2-card-"+(cards.push(card)-1)+"-->";
     });
     result=revise(result,detail?.id);

@@ -32,6 +32,8 @@ test("availability is independent of price, markup, URLs and old status",async()
     const visible=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<[^>]+>/gi," ");
     assert(!/\bready[- ]stock\b|in stock\b|ample stock/i.test(visible),path);
   }
+  const market=unknown.html('<article class="seo-card"><img src="/example.webp"><p>Electric SUV in stock from Qingdao</p><strong>US$9,800</strong><a href="'+detail+'">Details</a></article>',"/market.html","en");
+  assert(market.includes("Contact for availability")&&market.includes("9,500")&&!market.includes("in stock"));
   const rendered=unknown.html(source,detail,"en");
   assert(rendered.includes(topic));
   assert(rendered.includes("Contact for availability"));
