@@ -10,11 +10,12 @@ const receipt="gpt-4-1-mini-v1";
 function config(env){
   try{
     if(!env.OPENAI_API_KEY||!env.OPENAI_BASE_URL)return null;
-    const base=new URL(env.OPENAI_BASE_URL);
-    if(base.protocol!=="https:"||base.username||base.password||base.port||base.search||base.hash||
-       !/\.netlify\.(?:com|app)$/i.test(base.hostname))return null;
-    base.pathname=base.pathname.replace(/\/+$/,"").replace(/\/v1$/,"")+"/v1/chat/completions";
-    return {url:base.href,key:env.OPENAI_API_KEY};
+    // The gateway is mounted on this site's custom domain. Pin both
+    // platform-provided addresses to its reserved path, never a request Host.
+    const gateway="https://zhongguauto.com/.netlify/ai";
+    if(![env.OPENAI_BASE_URL,env.NETLIFY_AI_GATEWAY_URL].every(value=>
+      value===gateway||value===gateway+"/"))return null;
+    return {url:gateway+"/v1/chat/completions",key:env.OPENAI_API_KEY};
   }catch{return null}
 }
 function filterFacts(raw){

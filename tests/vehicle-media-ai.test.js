@@ -12,7 +12,7 @@ function bucket(){
   async set(k,v,{onlyIfNew}){assert(onlyIfNew);if(map.has(k))return {modified:false};map.set(k,v);return {modified:true}},
   setJSON(...args){return this.set(...args)}};
 }
-const user="admin_chen",env={OPENAI_API_KEY:"isolated",OPENAI_BASE_URL:"https://gateway.netlify.com/openai/v1/"};
+const user="admin_chen",env={OPENAI_API_KEY:"isolated",NETLIFY_AI_GATEWAY_URL:"https://zhongguauto.com/.netlify/ai",OPENAI_BASE_URL:"https://zhongguauto.com/.netlify/ai/"};
 function stub(t,object,key,f){const old=object[key];object[key]=f;t.after(()=>{object[key]=old})}
 test("two stores, no partial success, corrupted primary, protected readback and delist",async t=>{
  const [a,b]=[bucket(),bucket()];
@@ -52,7 +52,7 @@ test("sample runs once, then explicit generation accepts vehicle fields only",as
  const facts={brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",price:"11100",customer:"private",stock:"ready"};
  const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"Geely Xingyuan 2026 410km",caption:"410km",description:"Battery electric",seo:"Specifications",specs:"Electric",es:"Eléctrico",fr:"Électrique",ar:"كهربائي",ru:"Электромобиль"};
  let calls=0;
- const send=async(url,o)=>{calls++;assert.equal(url,"https://gateway.netlify.com/openai/v1/chat/completions");
+ const send=async(url,o)=>{calls++;assert.equal(url,"https://zhongguauto.com/.netlify/ai/v1/chat/completions");
    assert.equal(JSON.parse(o.body).response_format.json_schema.strict,true);assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
  const run=(action,e=env)=>ai.run({},{action,facts},validateCopy,e,send);
  assert.equal((await run("generate",{})).enabled,false);
@@ -98,4 +98,22 @@ test("vehicle copy runtime rejects previews, guests, other roles, wrong origins 
    assert.equal((await res.json()).enabled,true);
  }
  assert.equal(calls,2);
+});
+
+test("only the official origin and platform-managed AI path can receive the gateway token",()=>{
+ const target=new URL(env.OPENAI_BASE_URL);
+ const wrong=[
+   "https://other.netlify.app","https://www.zhongguauto.com","https://zhongguauto.com.example.org",
+   "https://user@zhongguauto.com","http://zhongguauto.com","https://zhongguauto.com:8001"
+ ];
+ for(const h of wrong){
+   assert.equal(ai.config({...env,OPENAI_BASE_URL:h+target.pathname,
+     NETLIFY_AI_GATEWAY_URL:h+new URL(env.NETLIFY_AI_GATEWAY_URL).pathname}),null);
+ }
+ for(const x of ["?query","#fragment","/../../functions/vehicle-copy","/other","/%2ftest"]){
+   assert.equal(ai.config({...env,OPENAI_BASE_URL:env.OPENAI_BASE_URL+x}),null);
+ }
+ for(const x of ["","https://other.netlify.app/.netlify/ai","https://zhongguauto.com/.netlify/functions"]){
+   assert.equal(ai.config({...env,NETLIFY_AI_GATEWAY_URL:x}),null);
+ }
 });
