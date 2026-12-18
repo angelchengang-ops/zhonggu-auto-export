@@ -3,8 +3,22 @@
 import auth from "./admin-session.js";
 import sync from "../lib/vehicle-sync.js";
 import intakeModule from "../lib/vehicle-intake.js";
+import ai from "../lib/vehicle-ai.js";
+import compiled from "../vehicle/production.cjs";
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 export default async function vehicleCopy(req){
+  // Temporary preview, never call a provider or show actual values.
+  if(compiled===false&&req.method==="GET"){
+    const e=process.env;
+    let o,g;
+    try{o=new URL(e.OPENAI_BASE_URL)}catch{}
+    try{g=new URL(e.NETLIFY_AI_GATEWAY_URL)}catch{}
+    return reply(200,{valid:!!ai.config(e),platform:!!e.NETLIFY_AI_GATEWAY_KEY,provider:!!e.OPENAI_API_KEY,
+      global:!!globalThis.Netlify?.env?.get?.("OPENAI_BASE_URL"),globalKey:!!globalThis.Netlify?.env?.get?.("OPENAI_API_KEY"),
+      same:!!o&&o.origin===g?.origin,secure:o?.protocol==="https:",base:!!o,approved:/\.netlify\.(app|com)$/i.test(o?.hostname||""),
+      auth:!!o?.username||!!o?.password,query:!!o?.search,port:!!o?.port,hash:!!o?.hash,
+      canonical:!!o&&/\/v1\/?$/.test(o.pathname),gateway:!!g,gwRoot:g?.pathname==="/",gwV1:!!g&&/\/v1\/?$/.test(g.pathname)});
+  }
   if(!sync.enabled())return reply(404,{error:"本环境未开放 AI"});
   if(req.method!=="POST")return reply(405,{error:"仅支持 POST"});
   if(req.headers.get("origin")!=="https://zhongguauto.com"||
