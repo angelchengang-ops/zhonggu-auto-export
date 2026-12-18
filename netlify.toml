@@ -80,3 +80,6 @@
 
 [[context.deploy-preview.plugins]]
   package = "./ops/vehicle-catalog/media-check"
+
+[[context.production.plugins]]
+  package = "./ops/vehicle-catalog/media-check"
