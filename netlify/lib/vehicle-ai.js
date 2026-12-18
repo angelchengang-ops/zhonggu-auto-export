@@ -72,12 +72,30 @@ async function fallback(env,facts,copy,send=global.fetch){
     const cfg=config(env);
     if(!cfg)throw Object.assign(Error("config"),{state:"unconfigured"});
     url=cfg.url;headers.Authorization="Bearer "+cfg.key;
-    const trimRule=input.trim.includes("Zizai")?" Copy Zizai literally in trim, title, description, fr, es, ru, ar.":"";
-    const identity="Use the same Latin brand, model, year and full trim with its numbers and units in the title and each of the five descriptions. Preserve km as km in all languages, even Arabic. No extra equipment or promises."+trimRule;
-    body={model,reasoning_effort:"none",max_completion_tokens:1600,store:false,response_format:{type:"json_schema",json_schema:{
-      name:"vehicle_copy",strict:true,schema:{type:"object",additionalProperties:false,required:fields,
-      properties:Object.fromEntries(fields.map(k=>[k,{type:"string",description:["title","description","fr","es","ru","ar"].includes(k)?identity:"Nonempty, factual English text only."+trimRule}]))}}},
-      messages:[{role:"system",content:rules+" "+identity},{role:"user",content:JSON.stringify(input)}]};
+    const identity="Keep the same brand and model in Latin script, the year and full trim, with original digits and units (e.g. km)."+
+      (input.trim.includes("Zizai")?" Include the literal word Zizai, without translating it.":"");
+    // Give each language its own instructions. Model identifiers stay in Latin script,
+    // whereas the surrounding text must use the target language's script.
+    const prose={
+      description:"English. Write one factual sentence describing the vehicle.",
+      fr:"Français. Rédigez une phrase complète en français avec les accents corrects.",
+      es:"Español. Redacta una oración completa en español con las tildes correctas.",
+      ru:"Русский. Начните со слова Автомобиль и напишите полное предложение на русском языке кириллицей. Не используйте транслитерацию.",
+      ar:"العربية. ابدأ بكلمة سيارة واكتب جملة كاملة باللغة العربية بحروف عربية. استخدم الأرقام 0-9."
+    };
+    const patterns={ru:"^Автомобиль .+$",ar:"^سيارة .+$"};
+    const properties=Object.fromEntries(fields.map(k=>{
+      const property={type:"string",description:prose[k]?prose[k]+" "+identity:
+        k==="title"?"English vehicle title. "+identity:
+        k==="trim"?"Full trim name in Latin letters. Preserve all numbers, units and Zizai when supplied.":
+        "Nonempty, factual English text only."};
+      if(patterns[k])property.pattern=patterns[k];
+      return [k,property];
+    }));
+    body={model,reasoning_effort:"none",max_completion_tokens:1900,store:false,response_format:{type:"json_schema",json_schema:{
+      name:"vehicle_copy",strict:true,schema:{type:"object",additionalProperties:false,required:fields,properties}}},
+      messages:[{role:"system",content:rules+" The five prose fields require full sentences. Do not return only the nameplate. Write ru in Cyrillic and ar in Arabic script. Only proper names, digits and units stay unchanged."},
+        {role:"user",content:JSON.stringify(input)}]};
   }
   const res=await send(url,{method:"POST",redirect:"error",signal:AbortSignal.timeout(19000),headers,body:JSON.stringify(body)});
   if(!res.ok){
@@ -112,7 +130,8 @@ function validated(facts,raw,validate){
   const joined=Object.values(copy).join(" ");
   requireCopy(fields.every(k=>copy[k]),"文案未包含全部必填字段。");
   requireCopy(copy.title.includes(facts.year),"标题未保留年款。");
-  requireCopy(/[а-яё]/i.test(copy.ru)&&/[\u0621-\u064a]/.test(copy.ar),"缺少俄语或阿语原文。");
+  requireCopy(/[а-яё]{2,}/i.test(copy.ru),"俄语介绍缺少西里尔字母原文。");
+  requireCopy(/[\u0621-\u064a]{2,}/.test(copy.ar),"阿语介绍缺少阿拉伯字母原文。");
   requireCopy(!/[\u3400-\u9fff]/.test(joined),"外语文案含有未翻译的中文。");
   requireCopy(!/sold out|out of stock|available now|available to order|immediate delivery|in inventory|on request|€|£|توريد فوري|نفد المخزون|на складе/i.test(joined),"文案包含报价或供应承诺。");
   requireCopy(!/[\u0660-\u0669\u06f0-\u06f9@]|(?:\d[\s()-]*){8}|www\.|whatsapp|wechat|\b(?:FOB|EXW|CIF|VIN|EUR|stock|availability|delivery)\b|en existencia|جاهز للتسليم|доставк/i.test(joined),"文案疑似包含联系方式、交易条件或供应承诺。");
