@@ -110,3 +110,25 @@ test("diagnostics identify the step and never include raw output",async t=>{
  assert(!JSON.stringify(checked).includes("private"));
  assert(!checked.copy&&!checked.ticket);
 });
+
+test("OpenAI requires native scripts in both language fields and the server still checks the result",async()=>{
+ const url="https://zhongguauto.com/.netlify/ai";
+ const env={OPENAI_API_KEY:"mock",OPENAI_BASE_URL:url,NETLIFY_AI_GATEWAY_URL:url};
+ const f=ai.filterFacts(facts);
+ const languages={ru:"Автомобиль Geely Galaxy Xingyuan 410km Zizai 2026 года имеет запас хода 410 km.",
+   ar:"سيارة Geely Galaxy Xingyuan 410km Zizai موديل 2026 كهربائية بالكامل."};
+ const data=await ai.fallback(env,f,null,async(u,opts)=>{
+   const body=JSON.parse(opts.body);
+   const {properties}=body.response_format.json_schema.schema;
+   for(const [key,value] of Object.entries(languages)){
+     const re=new RegExp(properties[key].pattern,"u");
+     assert.match(value,re);assert.doesNotMatch(copy.title,re);
+     assert.match(properties[key].description,key==="ru"?/кириллицей/:/العربية/);
+   }
+   return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({...copy,...languages})}}]});
+ });
+ assert.deepEqual(ai.validated(f,data,validateCopy),{...copy,...languages});
+ for(const [field,reason] of [["ru",/俄语介绍/],["ar",/阿语介绍/]]){
+   assert.throws(()=>ai.validated(f,JSON.stringify({...copy,[field]:copy.title}),validateCopy),reason);
+ }
+});
