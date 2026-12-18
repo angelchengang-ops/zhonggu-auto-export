@@ -13,7 +13,10 @@ export default async function vehicleCopy(req){
     let o,g;
     try{o=new URL(e.OPENAI_BASE_URL)}catch{}
     try{g=new URL(e.NETLIFY_AI_GATEWAY_URL)}catch{}
-    return reply(200,{valid:!!ai.config(e),platform:!!e.NETLIFY_AI_GATEWAY_KEY,provider:!!e.OPENAI_API_KEY,
+    return reply(200,{own:o?.origin===new URL(req.url).origin,reserved:o?.pathname?.startsWith("/.netlify/"),
+      openai:/\/openai\/?$/.test(o?.pathname||""),matchesGateway:!!g&&o?.pathname===g.pathname.replace(/\/$/,"")+"/openai",
+      standard:!!o&&/^\/\.netlify\/(?:ai|ai-gateway)\/openai\/?$/.test(o.pathname),
+      valid:!!ai.config(e),platform:!!e.NETLIFY_AI_GATEWAY_KEY,provider:!!e.OPENAI_API_KEY,
       global:!!globalThis.Netlify?.env?.get?.("OPENAI_BASE_URL"),globalKey:!!globalThis.Netlify?.env?.get?.("OPENAI_API_KEY"),
       same:!!o&&o.origin===g?.origin,secure:o?.protocol==="https:",base:!!o,approved:/\.netlify\.(app|com)$/i.test(o?.hostname||""),
       auth:!!o?.username||!!o?.password,query:!!o?.search,port:!!o?.port,hash:!!o?.hash,
