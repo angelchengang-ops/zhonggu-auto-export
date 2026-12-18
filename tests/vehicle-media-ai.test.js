@@ -53,7 +53,7 @@ test("sample runs once, then explicit generation accepts vehicle fields only",as
  const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"Geely Xingyuan 2026 410km",caption:"410km",description:"Battery electric",seo:"Specifications",specs:"Electric",es:"Eléctrico",fr:"Électrique",ar:"كهربائي",ru:"Электромобиль"};
  let calls=0;
  const send=async(url,o)=>{calls++;assert.equal(url,"https://gateway.netlify.com/openai/v1/chat/completions");
-   assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
+   assert.equal(JSON.parse(o.body).response_format.json_schema.strict,true);assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
  const run=(action,e=env)=>ai.run({},{action,facts},validateCopy,e,send);
  assert.equal((await run("generate",{})).enabled,false);
  assert.equal((await run("generate")).state,"untested");
@@ -71,5 +71,31 @@ test("an unsuccessful sample leaves templates usable without automatic retries",
  const ledger=bucket();stub(t,employees,"directory",async()=>ledger);
  let calls=0;
  const run=()=>ai.run({},{action:"testAI"},validateCopy,env,async()=>{calls++;return new Response(null,{status:429})});
- assert.equal((await run()).state,"unavailable");assert.equal((await run()).state,"attempted");assert.equal(calls,1);
+ assert.equal((await run()).state,"limited");assert.equal((await run()).state,"attempted");assert.equal(calls,1);
+});
+
+test("vehicle copy runtime rejects previews, guests, other roles, wrong origins and catalog writes",async t=>{
+ const handle=(await import("../netlify/functions/vehicle-copy.mjs")).default;
+ const auth=require("../netlify/functions/admin-session");
+ let enabled=false,who={statusCode:401};
+ stub(t,sync,"enabled",()=>enabled);
+ stub(t,auth,"requireStaffAdmin",async ev=>{assert.equal(ev.headers.cookie,"mock");return who});
+ const mod=require("../netlify/lib/vehicle-intake");let calls=0;
+ stub(t,mod,"intake",async(e,b,u)=>{assert.equal(u,user);calls++;return {enabled:true}});
+ const request=(action,origin="https://zhongguauto.com")=>handle(new Request("https://zhongguauto.com/.netlify/functions/vehicle-copy",{
+   method:"POST",headers:{"Content-Type":"application/json",Origin:origin,"X-Vehicle-Admin":"1",cookie:"mock"},body:JSON.stringify({action})}));
+ assert.equal((await request("testAI")).status,404);enabled=true;
+ assert.equal((await request("testAI")).status,401);
+ who={id:"sales",role:"sales"};assert.equal((await request("testAI")).status,403);
+ who={id:user,role:"admin"};
+ assert.equal((await request("generate","https://example.org")).status,403);
+ assert.equal((await request("approve")).status,400);
+ await assert.rejects(sync.manage({httpMethod:"POST",body:'{"action":"generate"}'},who),{status:403});
+ assert.equal(calls,0);
+ for(const a of ["testAI","generate"]){
+   const res=await request(a);
+   assert.equal(res.status,200);assert.equal(res.headers.get("Cache-Control"),"private, no-store");
+   assert.equal((await res.json()).enabled,true);
+ }
+ assert.equal(calls,2);
 });

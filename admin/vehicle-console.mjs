@@ -152,7 +152,7 @@ export function mount(data,api){
     if(which==="smart"){
       $("heading").textContent="新车智能上架";$("actions").replaceChildren();
       const current=token;
-      import("./vehicle-intake.mjs?v=20261218-1").then(({start})=>{
+      import("./vehicle-intake.mjs?v=20261218-2").then(({start})=>{
         if(current===token&&box.open)sourceSpec=start({api,rows:data.rows,editor,thumbs,lock});
       }).catch(()=>{$("warning").textContent="智能上架组件加载失败，请刷新。"});
       return;
