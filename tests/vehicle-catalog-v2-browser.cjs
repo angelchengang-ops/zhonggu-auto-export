@@ -38,13 +38,21 @@ const edit="used-bestune-b70-2022";
      docs.set(id,{id,rev:doc.rev,doc});events.push({rev:doc.rev,actor,event,doc});
      return {head:++head,rev:doc.rev};
    };
+   let scenario="",stages=[];
    await page.route("**/*",async route=>{
      const req=route.request(),path=new URL(req.url()).pathname;
      if(path==="/.netlify/functions/vehicle-copy"){
        assert.equal(req.method(),"POST");
        assert.equal(req.headers()["x-vehicle-admin"],"1");
        assert(["testAI","generate"].includes(req.postDataJSON().action));
-       return route.fulfill({json:{enabled:false,state:"unconfigured"}});
+       const b=req.postDataJSON();assert.equal(b.confirmed,true);
+       if(!scenario)return route.fulfill({json:{enabled:false,state:"unconfigured"}});
+       stages.push(b.ticket||"draft");
+       const models=["Gemini","DeepSeek"];
+       if(!b.ticket)return route.fulfill({json:{enabled:false,state:"review",ticket:"sealed",models}});
+       assert.deepEqual(Object.keys(b).sort(),["action","confirmed","ticket"]);
+       return route.fulfill({json:scenario==="reject"?{enabled:false,state:"rejected",issues:["阿语配置错误"]}:
+         {enabled:true,state:"reviewed",models,copy:{title:"Geely Xingyuan 2026 410km Zizai",ar:"Zizai سيارة كهربائية"}}});
      }
      if(path==="/api/admin/vehicles"){
        try{
@@ -102,6 +110,17 @@ const edit="used-bestune-b70-2022";
      assert.equal(await page.inputValue("#f-mode"),"ask");
      await page.click("#writeCopy");
      await page.getByText(/未配置车辆 AI/).waitFor();
+     const oldTitle=await page.inputValue("#f-title");
+     scenario="reject";await page.click("#writeCopy");
+     await page.getByText(/阿语配置错误/).waitFor();
+     assert.equal(await page.inputValue("#f-title"),oldTitle);
+     scenario="approved";await page.click("#writeCopy");
+     await page.getByText(/DeepSeek 复核通过/).waitFor();
+     assert.match(await page.inputValue("#f-title"),/Zizai/);
+     assert.equal(await page.inputValue("#f-mode"),"ask");
+     assert.equal(docs.has("autohome-75137"),false);
+     assert.deepEqual(stages,["draft","sealed","draft","sealed"]);
+     assert(await fits());
      await page.check("#rights");
      const photo=await page.evaluate(()=>{
        const canvas=document.createElement("canvas");canvas.width=800;canvas.height=600;

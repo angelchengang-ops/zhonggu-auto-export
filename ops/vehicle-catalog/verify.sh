@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 # Never run against an existing installation, its secrets or its volumes.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ ! -e private && ! -e backups ]]
-python3 -B -m unittest test_intake.py
+python3 -B -m unittest test_intake.py test_model_service.py
 # The signed preview loads the generated, versioned enquiry shell before
 # the subsequent full build. Use the same generator as the site.
 (cd "$GITHUB_WORKSPACE" && npm run build)

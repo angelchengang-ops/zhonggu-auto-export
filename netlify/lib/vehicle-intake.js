@@ -79,7 +79,7 @@ async function intake(event,b,actor){
     check(b.rights===true&&candidate(b.url));
     return catalog.gateway({action:"photo",actor,url:b.url});
   }
-  if(b.action==="testAI"||b.action==="generate")return require("./vehicle-ai").run(event,b,validateCopy);
+  if(b.action==="testAI"||b.action==="generate")return require("./vehicle-dual").run(event,b,validateCopy);
   const spec=specFrom(b.url);
   const extra=b.extra||"";
   check(typeof extra==="string"&&extra.length<=8000);

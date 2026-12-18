@@ -83,9 +83,53 @@ def edition(db, data):
     return {"rev": rev+1, "head": seq}
 
 
+model_slot = threading.BoundedSemaphore(1)
+model_nonces = {}
+
+
+def copy_model(data):
+    import http.client
+    import uuid
+    if (data.get("actor") != "admin_chen" or data.get("step") not in ("draft", "review")
+            or set(data) != {"actor", "action", "nonce", "issued", "step", "rules", "input"}
+            or not isinstance(data["issued"], int) or abs(time.time()-data["issued"]/1000) > 60
+            or not isinstance(data["nonce"], str) or str(uuid.UUID(data["nonce"])) != data["nonce"]):
+        raise Invalid()
+    if not model_slot.acquire(blocking=False):
+        raise Conflict()
+    try:
+        for token, expiry in list(model_nonces.items()):
+            if expiry < time.time():
+                del model_nonces[token]
+        if data["nonce"] in model_nonces:
+            raise Conflict()
+        model_nonces[data["nonce"]] = time.time() + 125
+        body = json.dumps({k: data[k] for k in ("step", "rules", "input", "nonce")}, ensure_ascii=False).encode()
+        if len(body) > 24000:
+            raise Invalid()
+        key = hmac.digest(Path("/run/vehicle.key").read_bytes().strip(), b"vehicle-copy-v2", "sha256")
+        ts = str(int(time.time()))
+        sig = hmac.new(key, ts.encode()+b"."+body, hashlib.sha256).hexdigest()
+        conn = http.client.HTTPConnection("zhonggu-vehicle-ai", 8786, timeout=20)
+        try:
+            conn.request("POST", "/copy", body, {"X-Time": ts, "X-Signature": sig, "Content-Type": "application/json"})
+            response = conn.getresponse()
+            if response.status == 503:
+                return {"status": "offline"}
+            if response.status != 200:
+                return {"status": "invalid"}
+            return json.loads(response.read(32768))
+        finally:
+            conn.close()
+    finally:
+        model_slot.release()
+
+
 def execute(data):
     if not isinstance(data, dict) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", str(data.get("actor", ""))):
         raise Invalid()
+    if data.get("action") == "copyModel":
+        return copy_model(data)
     if data.get("action") in ("recognize", "generate", "photo"):
         if data["actor"] != "admin_chen":
             raise Invalid()

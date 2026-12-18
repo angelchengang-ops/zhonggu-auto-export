@@ -29,7 +29,7 @@ async function gateway(payload) {
     const sig = crypto.createHmac("sha256", key).update(ts + "." + body).digest("hex");
     const retry = list && attempt === 0;
     try {
-      const res = await fetch(url, {method:"POST", redirect:"error", signal:AbortSignal.timeout(retry ? 9000 : 12000),
+      const res = await fetch(url, {method:"POST", redirect:"error", signal:AbortSignal.timeout(payload.action==="copyModel" ? 22500 : retry ? 9000 : 12000),
         headers:{"Content-Type":"application/json","Accept-Encoding":"gzip","X-Time":ts,"X-Signature":sig}, body});
       if (res.ok) return (await res.json()).data;
       await res.body?.cancel().catch(()=>{});

@@ -10,21 +10,39 @@ export function start({api,rows,editor,thumbs,lock}){
     '<label>汽车之家链接<input id="originSpec" type="url" maxlength="600" required placeholder="https://car.autohome.com.cn/config/spec/…"></label>'+
     '<details><summary>无法访问时，粘贴配置表</summary><label>首行写车型、年款和配置，以下每行一项，如「品牌：吉利银河」<textarea rows="6" id="sourceExtra" maxlength="8000"></textarea></label></details>'+
     '<button class="cta" type="button" id="recognize">识别车辆</button>'+
-    '<details><summary>AI 服务检查</summary><p>首次使用时，发送一组固定的吉利星愿参数到 Netlify AI Gateway（OpenAI）。使用站点额度，不保存车辆或发布内容。</p><button type="button" id="checkAI">用星愿样车检查 AI</button><p id="aiResult" role="status"></p></details>';
+    '<details><summary>AI 服务检查</summary><p>主用为 Gemini 生成、DeepSeek 复核。备用为 GPT-5.4 mini 生成、Gemini 复核。两条通道分别用星愿样车验证，通过后才启用。仅使用现有额度，样车不入库。</p><button type="button" id="checkAI">检查主用通道</button> <button type="button" id="checkBackup">检查备用通道</button><p id="aiResult" role="status"></p></details>';
   const aiHint=state=>({
     unconfigured:"未配置车辆 AI 服务。可继续使用基础模板。",
-    untested:"样车测试尚未通过，已保留模板。",
-    attempted:"样车测试已执行或正在进行，暂用模板，不重复扣费。",
+    untested:"请在“新车智能上架”的 AI 服务检查中先验证样车。已保留原稿。",
+    attempted:"已有任务正在进行或样车刚刚检查失败，请稍后再试（最长 5 分钟）。",
+    expired:"任务已失效，保留当前资料。",
+    rejected:"第二个模型未通过复核，保留当前资料。",
     limited:"AI 网关额度不足或请求受限，保留当前模板。",
     denied:"网关未授权本次调用，保留当前模板。",
     request:"网关未接受生成参数，保留当前模板。",
     invalid:"AI 返回的参数或文案未通过校验，已保留原有资料。"
   })[state]||"AI 暂时不可用，已保留原有资料。";
-  $("checkAI").onclick=()=>run("正在检查 AI 服务…",async()=>{
-    const result=await api({action:"testAI"});
-    $("aiResult").textContent=result.enabled?["AI 样车验证已通过。",result.sampleTitle,...(result.sampleText||[])].filter(Boolean).join("\n"):aiHint(result.state);
-    note("");
-  });
+  const reason=r=>[aiHint(r.state),...(r.issues||[])].join(" ");
+  async function processCopy(input){
+    const action=input.action;
+    let r=await api({...input,confirmed:true});
+    for(let i=0;i<3&&r.ticket&&["review","fallback"].includes(r.state);i++){
+      note(r.state==="review"?"正在由 "+r.models[1]+" 独立复核…":"办公室通道不可用，正在通过备用通道重新生成…");
+      r=await api({action,confirmed:true,ticket:r.ticket});
+    }
+    return r;
+  }
+  function probe(backup){
+    const label=backup?"备用通道（OpenAI、Gemini）":"主用通道（Gemini、DeepSeek）";
+    if(!confirm("用固定星愿样车参数和候选文案检查"+label+"？仅使用现有额度，不保存车辆。"))return;
+    return run("正在检查 "+label+"…",async()=>{
+      const r=await processCopy({action:"testAI",backup});
+      $("aiResult").textContent=label+" · "+(r.enabled?["样车生成和复核均已通过。",r.sampleTitle,...(r.sampleText||[])].filter(Boolean).join("\n"):reason(r));
+      note("");
+    });
+  }
+  $("checkAI").onclick=()=>probe(false);
+  $("checkBackup").onclick=()=>probe(true);
   async function run(label,fn){
     lock(true);note(label);
     try{await fn()}catch(e){note(e.message||"请检查输入后重试。")}finally{lock(false)}
@@ -58,11 +76,14 @@ export function start({api,rows,editor,thumbs,lock}){
       $("actions").innerHTML='<button type="button" class="cta" data-act="create">保存草稿</button>';
       $("heading").textContent="核对新车资料";
       $("writeCopy").onclick=()=>run("正在生成多语言草稿…",async()=>{
-        if(!confirm("将识别到的车型参数通过 Netlify AI Gateway 发送给 OpenAI 并使用站点额度？生成后将替换英文资料和译文，请再次核实。")){note("");return}
-        const res=await api({action:"generate",facts:record.facts});
-        if(!res.enabled){note(aiHint(res.state));return}
+        if(!confirm("仅发送以下公开参数及候选文案，使用现有额度。主用 Gemini 生成、DeepSeek 复核。通道故障时可改用 OpenAI 生成、Gemini 复核。请确认参数中没有客户或交易信息。\n\n"+Object.values(record.facts).join(" · "))) {note("");return}
+        const res=await processCopy({action:"generate",facts:record.facts});
+        if(!res.enabled||res.state!=="reviewed"){note(reason(res));return}
+        const label=res.models[0]+" 生成，"+res.models[1]+" 复核通过";
+        if(!confirm(label+"。将替换下列文案，报价、库存和图片保持不变。是否填入表单？\n\n"+[res.copy.title,res.copy.description,res.copy.specs,res.copy.fr,res.copy.es,res.copy.ru,res.copy.ar].join("\n\n"))){note("已保留原稿。");return}
         for(const [k,v] of Object.entries(res.copy))field(k).value=v;
-        $("copyHint").textContent="已生成 AI 草稿，请逐项核对名称、参数、规格单位及译文。";note("");
+        $("copyHint").textContent=label+"。尚未保存或发布，请核对后保存草稿并单独送审。";note("");
+        $("copyHint").scrollIntoView({block:"nearest"});
       });
       const authorize=()=>{if(!$("rights").checked)throw Error("请先确认图片使用权。")};
       async function addPhoto(blob){
