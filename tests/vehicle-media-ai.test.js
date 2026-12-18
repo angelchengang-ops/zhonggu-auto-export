@@ -50,9 +50,10 @@ test("two stores, no partial success, corrupted primary, protected readback and 
 test("sample runs once, then explicit generation accepts vehicle fields only",async t=>{
  const ledger=bucket();stub(t,employees,"directory",async(_,n)=>{assert.equal(n,"zhonggu-vehicle-ai-status-v1");return ledger});
  const facts={brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",price:"11100",customer:"private",stock:"ready"};
- const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"Geely Xingyuan 2026 410km",caption:"410km",description:"Battery electric",seo:"Specifications",specs:"Electric",es:"Eléctrico",fr:"Électrique",ar:"كهربائي",ru:"Электромобиль"};
+ const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"Geely Xingyuan 2026 410km Zizai",caption:"410km",description:"Battery electric Zizai",seo:"Specifications",specs:"Electric",es:"Eléctrico Zizai",fr:"Électrique Zizai",ar:"كهربائي Zizai",ru:"Электромобиль Zizai"};
  let calls=0;
  const send=async(url,o)=>{calls++;assert.equal(url,"https://zhongguauto.com/.netlify/ai/v1/chat/completions");
+   assert.equal(JSON.parse(JSON.parse(o.body).messages[1].content).trim,"410km Zizai Edition");
    assert.equal(JSON.parse(o.body).response_format.json_schema.strict,true);assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
  const run=(action,e=env)=>ai.run({},{action,facts},validateCopy,e,send);
  assert.equal((await run("generate",{})).enabled,false);
@@ -63,6 +64,15 @@ test("sample runs once, then explicit generation accepts vehicle fields only",as
  assert(res.some(x=>x.enabled));assert.equal(calls,1);
  assert.equal((await run("testAI")).enabled,true);assert.equal(calls,1);
  assert.deepEqual((await run("generate")).copy,result);assert.equal(calls,2);
+ const original=result.ar;
+ for(const ar of ["جيلي جالاكسي Xingyuan 2026 نسخة 410 كم ذاتية القيادة تعمل بالكهرباء النقية.","سيارة كهربائية","Zizai ذَاتِيَّة القِيَادَة","Zizai القيادة الذاتية","Zizai بدون سائق"]){
+   result.ar=ar;assert.equal((await run("generate")).state,"invalid");
+ }
+ result.ar=original;
+ for(const [k,claim] of Object.entries({es:"conducción autónoma",fr:"conduite autonome",ru:"автопилот",description:"self-driving",ar:"القيادة التلقائية"})){
+   const value=result[k];result[k]=value+" "+claim;
+   assert.equal((await run("generate")).state,"invalid",k);result[k]=value;
+ }
  result.fr="en stock";assert.equal((await run("generate")).state,"invalid");
  assert.throws(()=>ai.filterFacts({...facts,trim:"sales@example.org"}));
  assert.equal(ai.config({...env,OPENAI_BASE_URL:"https://gateway.netlify.com.example.org"}),null);
@@ -116,4 +126,14 @@ test("only the official origin and platform-managed AI path can receive the gate
  for(const x of ["","https://other.netlify.app/.netlify/ai","https://zhongguauto.com/.netlify/functions"]){
    assert.equal(ai.config({...env,NETLIFY_AI_GATEWAY_URL:x}),null);
  }
+});
+
+test("a trim cannot promise self-driving in sample or production copy",async t=>{
+ let calls=0;
+ const ledger=bucket();stub(t,employees,"directory",async()=>ledger);
+ const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"2026 Geely Xingyuan 410km Zizai",caption:"410km",description:"Zizai EV",seo:"Specifications",specs:"Electric",es:"Eléctrico Zizai",fr:"Électrique Zizai",ar:"Zizai ذاتية القيادة",ru:"Электромобиль Zizai"};
+ const run=()=>ai.run({},{action:"testAI"},validateCopy,env,async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})});
+ assert.equal((await run()).state,"invalid");
+ assert.equal((await run()).state,"attempted");
+ assert.equal(calls,1);
 });
