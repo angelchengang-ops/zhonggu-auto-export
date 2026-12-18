@@ -1,5 +1,6 @@
 "use strict";
 const media=require("./vehicle-media");
+const {english}=require("./vehicle-terms");
 const {check}=require("./vehicle-business");
 const catalog=require("./vehicle-catalog");
 function specFrom(url){
@@ -12,9 +13,7 @@ function prepare(facts,spec){
   const year=/^(?:19|20)\d\d$/.test(f.year)?f.year:"";
   const labels={energy:"Energy",engine:"Engine",range:"Range",transmission:"Transmission",
     power:"Power",dimensions:"Dimensions",seats:"Seats",battery:"Battery",body:"Body"};
-  const words={"吉利银河":"Geely Galaxy","吉利汽车":"Geely","吉利":"Geely","一汽奔腾":"Bestune","小马":"Xiaoma",
-    "星愿":"Xingyuan","比亚迪":"BYD","奇瑞":"Chery","纯电动":"Battery electric","汽油":"Gasoline","自动":"Automatic"};
-  const en=k=>words[f[k]]||f[k]||"";
+  const en=k=>english(f[k])||"";
   const brand=en("brand"),model=en("model"),trim=en("trim").replace(/自在版/g,"Zizai Edition");
   const title=[brand,model,year,trim].filter(Boolean).join(" ").slice(0,190);
   const specs=Object.entries(labels).filter(([k])=>f[k]).map(([k,v])=>v+": "+en(k)).join("\n");
