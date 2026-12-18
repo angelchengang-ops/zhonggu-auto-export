@@ -79,6 +79,8 @@ test("Netlify Gemini reviewer is pinned and receives public facts plus the candi
  const send=async(u,o)=>{
    calls++;assert.equal(u,url+"/v1beta/models/gemini-3.8-flash:generateContent");
    assert.equal(o.headers["x-goog-api-key"],"isolated");assert.equal(o.redirect,"error");
+   const config=JSON.parse(o.body).generationConfig;
+   assert.deepEqual(config.responseSchema.required,["approved","issues"]);assert.equal(config.thinkingConfig.thinkingLevel,"LOW");
    assert(!/secret|9500/.test(o.body));assert(o.body.includes("candidate"));
    return Response.json({candidates:[{finishReason:"STOP",content:{parts:[{text:ok}]}}]});
  };
@@ -87,4 +89,24 @@ test("Netlify Gemini reviewer is pinned and receives public facts plus the candi
  assert.equal(calls,1);
  for(const trim of ["客户张三","FOB 9500","9500美元","13900001234","车架号123","me@example.org"])
    assert.throws(()=>ai.filterFacts({...facts,trim}));
+});
+
+test("Arabic digits are compared by value before independent review; bad values and unsupported features remain blocked",()=>{
+ const parse=ar=>ai.validated(ai.filterFacts(facts),JSON.stringify({...copy,ar}),validateCopy);
+ assert.equal(parse("Zizai سيارة كهربائية ٢٠٢٦ ۴۱۰ km").ar,"Zizai سيارة كهربائية 2026 410 km");
+ for(const bad of ["Zizai سيارة ٥١٠ km","Zizai سيارة ٤١٠ kWh","Zizai سيارة ذاتية القيادة ٤١٠ km","Zizai سيارة ١٣٩٠٠٠٠١٢٣٤","سيارة ٤١٠ km"])
+   assert.throws(()=>parse(bad),{status:423});
+});
+test("diagnostics identify the step and never include raw output",async t=>{
+ const a=setup(t);await a.testLane(false);
+ a.copy={...copy,ar:"سيارة Zizai 510 km private"};
+ const draft=await a.step("generate");
+ assert.match(draft.issues[0],/Gemini.*生成阶段.*阿语.*单位/);
+ assert(!JSON.stringify(draft).includes("private"));
+ a.copy=copy;a.reply="private invalid text";
+ const r=await a.step("generate");
+ const checked=await a.step("generate",{ticket:r.ticket});
+ assert.match(checked.issues[0],/DeepSeek.*复核阶段.*JSON/);
+ assert(!JSON.stringify(checked).includes("private"));
+ assert(!checked.copy&&!checked.ticket);
 });

@@ -56,13 +56,14 @@ async function run(event,b,validate,call=invoke){
       return finish({...next,ticket},{enabled:false,state,ticket,models:lanes[next.lane]});
     };
     const {lane,copy}=job;
+    const invalid=error=>stop("invalid",{issues:[lanes[lane][copy?1:0]+(copy?" 复核阶段":" 生成阶段")+"，"+ai.issue(error)]});
     let raw;
     try{raw=await call(lane,job.facts,copy)}
     catch(e){
       // Never route around a rejection, malformed output or local guard.
       if(!test&&lane==="office"&&ready.backup&&e.status!==423)
         return pending({...job,lane:"backup",copy:undefined},"fallback");
-      return finish({ready,failed:test?lane:null,expires:now+ttl},stop(e.status===423?"invalid":e.state||"unavailable"));
+      return finish({ready,failed:test?lane:null,expires:now+ttl},e.status===423?invalid(e):stop(e.state||"unavailable"));
     }
     const models=lanes[lane];
     try{
@@ -77,8 +78,8 @@ async function run(event,b,validate,call=invoke){
       if(test)return finish({ready:{...ready,[lane]:now}},
         {enabled:true,state:"ready",models,sampleTitle:copy.title,sampleText:[copy.description,copy.fr,copy.es,copy.ru,copy.ar]});
       return finish({ready},{enabled:true,state:"reviewed",copy,models});
-    }catch{
-      return finish({ready,failed:test?lane:null,expires:now+ttl},stop("invalid"));
+    }catch(e){
+      return finish({ready,failed:test?lane:null,expires:now+ttl},invalid(e));
     }
   }catch(e){return stop(e.state||"unavailable")}
 }
