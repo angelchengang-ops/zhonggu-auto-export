@@ -15,11 +15,14 @@ export function start({api,rows,editor,thumbs,lock}){
     unconfigured:"未配置车辆 AI 服务。可继续使用基础模板。",
     untested:"样车测试尚未通过，已保留模板。",
     attempted:"样车测试已执行或正在进行，暂用模板，不重复扣费。",
+    limited:"AI 网关额度不足或请求受限，保留当前模板。",
+    denied:"网关未授权本次调用，保留当前模板。",
+    request:"网关未接受生成参数，保留当前模板。",
     invalid:"AI 返回的参数或文案未通过校验，已保留原有资料。"
   })[state]||"AI 暂时不可用，已保留原有资料。";
   $("checkAI").onclick=()=>run("正在检查 AI 服务…",async()=>{
     const result=await api({action:"testAI"});
-    $("aiResult").textContent=result.enabled?"AI 样车验证已通过。"+(result.sampleTitle||""):aiHint(result.state);
+    $("aiResult").textContent=result.enabled?["AI 样车验证已通过。",result.sampleTitle,...(result.sampleText||[])].filter(Boolean).join("\n"):aiHint(result.state);
     note("");
   });
   async function run(label,fn){

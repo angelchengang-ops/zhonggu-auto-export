@@ -40,6 +40,12 @@ const edit="used-bestune-b70-2022";
    };
    await page.route("**/*",async route=>{
      const req=route.request(),path=new URL(req.url()).pathname;
+     if(path==="/.netlify/functions/vehicle-copy"){
+       assert.equal(req.method(),"POST");
+       assert.equal(req.headers()["x-vehicle-admin"],"1");
+       assert(["testAI","generate"].includes(req.postDataJSON().action));
+       return route.fulfill({json:{enabled:false,state:"unconfigured"}});
+     }
      if(path==="/api/admin/vehicles"){
        try{
          const result=await manage({httpMethod:req.method(),body:req.postData()},user);

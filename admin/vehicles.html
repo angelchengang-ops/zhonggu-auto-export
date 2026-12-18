@@ -35,7 +35,8 @@ async function api(input){
   const options={cache:"no-store",signal:AbortSignal.timeout(30000)};
   if(input)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json","X-Vehicle-Admin":"1"},body:JSON.stringify(input)});
   let r;
-  try{r=await fetch("/api/admin/vehicles",options);}
+  const endpoint=["testAI","generate"].includes(input?.action)?"/.netlify/functions/vehicle-copy":"/api/admin/vehicles";
+  try{r=await fetch(endpoint,options);}
   catch(e){
     if(input)throw Error("未收到操作结果，请关闭窗口后重新加载，核对草稿版本再操作。");
     throw Error(e.name==="TimeoutError"?"车辆目录加载超时，请重新加载。":"连接中断，请检查网络后重新加载。");
@@ -72,7 +73,7 @@ async function load(message=""){
   const pending=setTimeout(()=>{el("notice").textContent="正在从车辆库读取最新数据，请稍候…";},3500);
   try{const data=await api();
     if(data.v2){
-      const consoleV2=await import("./vehicle-console.mjs?v=20261218-1");
+      const consoleV2=await import("./vehicle-console.mjs?v=20261218-2");
       consoleV2.mount(data,api);
       return;
     }
