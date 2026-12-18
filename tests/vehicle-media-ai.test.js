@@ -6,11 +6,21 @@ const employees=require("../netlify/lib/employees");
 const media=require("../netlify/lib/vehicle-media");
 const sync=require("../netlify/lib/vehicle-sync");
 const photo=require("../netlify/functions/vehicle-photo").handler;
+const dual=require("../netlify/lib/vehicle-dual");
+async function checkBackup(action,facts,env,send){
+ const invoke=async(lane,f,copy)=>{
+   assert.equal(lane,"backup");
+   return copy?'{"approved":true,"issues":[]}':ai.fallback(env,f,null,send);
+ };
+ const run=ticket=>dual.run({},{action,confirmed:true,backup:true,facts,ticket},validateCopy,invoke);
+ const first=await run();
+ return first.ticket?run(first.ticket):first;
+}
 function bucket(){
  const map=new Map();
- return {map,get:async k=>map.get(k)??null,getMetadata:async k=>map.has(k)?{}:null,
+ let rev=0;return {map,getWithMetadata:async k=>map.has(k)?{data:map.get(k),etag:String(rev)}:null,get:async k=>map.get(k)??null,getMetadata:async k=>map.has(k)?{}:null,
   async set(k,v,{onlyIfNew}){assert(onlyIfNew);if(map.has(k))return {modified:false};map.set(k,v);return {modified:true}},
-  setJSON(...args){return this.set(...args)}};
+  async setJSON(k,v,o){if(o.onlyIfNew?map.has(k):o.onlyIfMatch!==String(rev))return {modified:false};rev++;map.set(k,v);return {modified:true}}};
 }
 const user="admin_chen",env={OPENAI_API_KEY:"isolated",NETLIFY_AI_GATEWAY_URL:"https://zhongguauto.com/.netlify/ai",OPENAI_BASE_URL:"https://zhongguauto.com/.netlify/ai/"};
 function stub(t,object,key,f){const old=object[key];object[key]=f;t.after(()=>{object[key]=old})}
@@ -54,8 +64,8 @@ test("sample runs once, then explicit generation accepts vehicle fields only",as
  let calls=0;
  const send=async(url,o)=>{calls++;assert.equal(url,"https://zhongguauto.com/.netlify/ai/v1/chat/completions");
    assert.equal(JSON.parse(JSON.parse(o.body).messages[1].content).trim,"410km Zizai Edition");
-   assert.equal(JSON.parse(o.body).response_format.json_schema.strict,true);assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
- const run=(action,e=env)=>ai.run({},{action,facts},validateCopy,e,send);
+   assert.equal(JSON.parse(o.body).response_format.json_schema.strict,true);assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(result)}}]})};
+ const run=(action,e=env)=>checkBackup(action,facts,e,send);
  assert.equal((await run("generate",{})).enabled,false);
  assert.equal((await run("generate")).state,"untested");
  await assert.rejects(intake({},{action:"testAI"},"sales"));
@@ -80,7 +90,7 @@ test("sample runs once, then explicit generation accepts vehicle fields only",as
 test("an unsuccessful sample leaves templates usable without automatic retries",async t=>{
  const ledger=bucket();stub(t,employees,"directory",async()=>ledger);
  let calls=0;
- const run=()=>ai.run({},{action:"testAI"},validateCopy,env,async()=>{calls++;return new Response(null,{status:429})});
+ const run=()=>checkBackup("testAI",{},env,async()=>{calls++;return new Response(null,{status:429})});
  assert.equal((await run()).state,"limited");assert.equal((await run()).state,"attempted");assert.equal(calls,1);
 });
 
@@ -132,7 +142,7 @@ test("a trim cannot promise self-driving in sample or production copy",async t=>
  let calls=0;
  const ledger=bucket();stub(t,employees,"directory",async()=>ledger);
  const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"2026 Geely Xingyuan 410km Zizai",caption:"410km",description:"Zizai EV",seo:"Specifications",specs:"Electric",es:"Eléctrico Zizai",fr:"Électrique Zizai",ar:"Zizai ذاتية القيادة",ru:"Электромобиль Zizai"};
- const run=()=>ai.run({},{action:"testAI"},validateCopy,env,async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})});
+ const run=()=>checkBackup("testAI",{},env,async()=>{calls++;return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(result)}}]})});
  assert.equal((await run()).state,"invalid");
  assert.equal((await run()).state,"attempted");
  assert.equal(calls,1);
