@@ -4,11 +4,15 @@ cd "$(dirname "$0")"
 # Never run against an existing installation, its secrets or its volumes.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ ! -e private && ! -e backups ]]
+python3 -B -m unittest test_intake.py
+# The signed preview loads the generated, versioned enquiry shell before
+# the subsequent full build. Use the same generator as the site.
+(cd "$GITHUB_WORKSPACE" && npm run build)
 # Simulate the NAS directory outside the web checkout, including private backups.
 target=$(mktemp -d "$RUNNER_TEMP/vehicle.XXXXXX")
 mkdir -p "$target/ops/vehicle-catalog"
 cp ../../cars.json "$target/"
-cp compose.yaml Dockerfile .dockerignore schema.sql gateway.py backup.sh seed.sql seed.py integration.py "$target/ops/vehicle-catalog/"
+cp compose.yaml Dockerfile .dockerignore schema.sql gateway.py intake.py backup.sh seed.sql seed.py integration.py "$target/ops/vehicle-catalog/"
 cd "$target/ops/vehicle-catalog"
 export VEHICLE_PORT=18759
 project="vehicle-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$$"
@@ -33,7 +37,7 @@ fixture -c "INSERT INTO crm.lead (id,document) VALUES ('control',jsonb_build_obj
 fingerprint(){ fixture -c "SELECT md5(row_to_json(l)::text) FROM crm.lead l ORDER BY id"; }
 initial=$(fingerprint)
 [[ -n "$initial" ]]
-mkdir private backups
+mkdir -p private/model backups
 openssl rand -hex 32 > private/vehicle.key
 chmod 400 private/vehicle.key
 sudo chown 17772 private/vehicle.key

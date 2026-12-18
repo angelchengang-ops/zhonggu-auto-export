@@ -72,7 +72,7 @@ async function load(message=""){
   const pending=setTimeout(()=>{el("notice").textContent="正在从车辆库读取最新数据，请稍候…";},3500);
   try{const data=await api();
     if(data.v2){
-      const consoleV2=await import("./vehicle-console.mjs?v=20261217-1");
+      const consoleV2=await import("./vehicle-console.mjs?v=20261218-1");
       consoleV2.mount(data,api);
       return;
     }

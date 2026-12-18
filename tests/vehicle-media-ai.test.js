@@ -1,0 +1,75 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const ai=require("../netlify/lib/vehicle-ai");
+const {validateCopy,intake}=require("../netlify/lib/vehicle-intake");
+const employees=require("../netlify/lib/employees");
+const media=require("../netlify/lib/vehicle-media");
+const sync=require("../netlify/lib/vehicle-sync");
+const photo=require("../netlify/functions/vehicle-photo").handler;
+function bucket(){
+ const map=new Map();
+ return {map,get:async k=>map.get(k)??null,getMetadata:async k=>map.has(k)?{}:null,
+  async set(k,v,{onlyIfNew}){assert(onlyIfNew);if(map.has(k))return {modified:false};map.set(k,v);return {modified:true}},
+  setJSON(...args){return this.set(...args)}};
+}
+const user="admin_chen",env={OPENAI_API_KEY:"isolated",OPENAI_BASE_URL:"https://gateway.netlify.com/openai/v1/"};
+function stub(t,object,key,f){const old=object[key];object[key]=f;t.after(()=>{object[key]=old})}
+test("two stores, no partial success, corrupted primary, protected readback and delist",async t=>{
+ const [a,b]=[bucket(),bucket()];
+ const stores={[media.names[0]]:a,[media.names[1]]:b};
+ stub(t,employees,"directory",async(_,n)=>stores[n]);
+ const upload={action:"uploadPhoto",bytes:"UklGRvwAAABXRUJQVlA4IPAAAADwGACdASpAAUABPlUqlEejoqIhICgAcAqJaW7hd2Ee3AAAE9gHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ycKAAP7/wGn//52thiCpf//2LOWwLEAAAAAAAAAAAAAAAAA=",rights:true};
+ await assert.rejects(intake({},upload,"sales"));
+ const orig=b.set;
+ b.set=async()=>{throw Error("offline")};
+ await assert.rejects(intake({},upload,user),{status:507});
+ b.set=orig;
+ const {path}=await intake({},upload,user);
+ assert.deepEqual(await intake({},upload,user),{path});
+ const hash=media.mediaPath.exec(path)[1];
+ assert.equal(a.map.size,1);assert.deepEqual(a.map,b.map);assert(await media.verify({},hash));
+ const auth=require("../netlify/functions/admin-session");
+ const req={httpMethod:"GET",queryStringParameters:{key:hash+".webp"}};
+ let who={statusCode:401},items=[];
+ stub(t,auth,"requireStaffAdmin",async()=>who);
+ stub(t,sync,"enabled",()=>true);
+ stub(t,sync,"cached",async()=>({items}));
+ assert.equal((await photo(req)).statusCode,404);
+ who={id:user,role:"admin"};
+ assert.equal((await photo(req)).body,upload.bytes);
+ who={statusCode:401};
+ items=[{listed:true,content:{photos:[path]}}];
+ a.map.set(hash,Buffer.from("bad"));
+ assert.equal((await photo(req)).body,upload.bytes);
+ a.map.clear();assert(!await media.verify({},hash));
+ assert.equal((await photo(req)).body,upload.bytes);
+ items[0].listed=false;
+ assert.equal((await photo(req)).statusCode,404);
+ b.map.set(hash,Buffer.from("bad"));assert.equal(await media.load({},hash),null);
+});
+test("sample runs once, then explicit generation accepts vehicle fields only",async t=>{
+ const ledger=bucket();stub(t,employees,"directory",async(_,n)=>{assert.equal(n,"zhonggu-vehicle-ai-status-v1");return ledger});
+ const facts={brand:"吉利银河",model:"星愿",year:"2026",trim:"410km 自在版",price:"11100",customer:"private",stock:"ready"};
+ const result={brand:"Geely Galaxy",model:"Xingyuan",trim:"410km Zizai",title:"Geely Xingyuan 2026 410km",caption:"410km",description:"Battery electric",seo:"Specifications",specs:"Electric",es:"Eléctrico",fr:"Électrique",ar:"كهربائي",ru:"Электромобиль"};
+ let calls=0;
+ const send=async(url,o)=>{calls++;assert.equal(url,"https://gateway.netlify.com/openai/v1/chat/completions");
+   assert.equal(o.redirect,"error");assert(!/private|11100|ready/.test(o.body));return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})};
+ const run=(action,e=env)=>ai.run({},{action,facts},validateCopy,e,send);
+ assert.equal((await run("generate",{})).enabled,false);
+ assert.equal((await run("generate")).state,"untested");
+ await assert.rejects(intake({},{action:"testAI"},"sales"));
+ assert.equal(calls,0);
+ const res=await Promise.all([run("testAI"),run("testAI")]);
+ assert(res.some(x=>x.enabled));assert.equal(calls,1);
+ assert.equal((await run("testAI")).enabled,true);assert.equal(calls,1);
+ assert.deepEqual((await run("generate")).copy,result);assert.equal(calls,2);
+ result.fr="en stock";assert.equal((await run("generate")).state,"invalid");
+ assert.throws(()=>ai.filterFacts({...facts,trim:"sales@example.org"}));
+ assert.equal(ai.config({...env,OPENAI_BASE_URL:"https://gateway.netlify.com.example.org"}),null);
+});
+test("an unsuccessful sample leaves templates usable without automatic retries",async t=>{
+ const ledger=bucket();stub(t,employees,"directory",async()=>ledger);
+ let calls=0;
+ const run=()=>ai.run({},{action:"testAI"},validateCopy,env,async()=>{calls++;return new Response(null,{status:429})});
+ assert.equal((await run()).state,"unavailable");assert.equal((await run()).state,"attempted");assert.equal(calls,1);
+});
