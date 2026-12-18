@@ -18,10 +18,11 @@ const edit="used-bestune-b70-2022";
    let head=0;
    const docs=new Map(),events=[];
    global.fetch=async()=>new Response(null,{headers:{"content-type":"image/jpeg"}});
-   const photos=new Map();
+   const photos=new Map(),archive=new Map();
    require("../netlify/lib/employees").directory=async(_event,name)=>{
-     if(name==="zhonggu-vehicle-media-v1")return {
-       set:async(key,bytes)=>photos.set(key,bytes),getMetadata:async key=>photos.has(key)?{etag:key}:null
+     const storage={"zhonggu-vehicle-media-v1":photos,"zhonggu-vehicle-media-backup-v1":archive}[name];
+     if(storage)return {
+       set:async(key,bytes)=>storage.set(key,bytes),get:async key=>storage.get(key),getMetadata:async key=>storage.has(key)?{etag:key}:null
      };
      throw Error("offline test cache")
    };
@@ -102,7 +103,7 @@ const edit="used-bestune-b70-2022";
      await page.setInputFiles("#uploads",[file,file]);
      await page.getByText(/已整理 1 张/).waitFor();
      await page.waitForFunction(()=>!document.getElementById("inside").disabled);
-     assert.equal(photos.size,1);
+     assert.equal(photos.size,1);assert.deepEqual(archive,photos);
      assert.match(await page.inputValue("#f-cover"),/^images\/vehicle-media\/[0-9a-f]{64}\.webp$/);
      await button("create");await closed();
      assert.equal(docs.get("autohome-75137").doc.live,null);

@@ -1,9 +1,7 @@
 "use strict";
-const crypto=require("node:crypto");
+const media=require("./vehicle-media");
 const {check}=require("./vehicle-business");
 const catalog=require("./vehicle-catalog");
-const mediaPath=/^images\/vehicle-media\/([a-f0-9]{64})\.webp$/;
-const media=event=>require("./employees").directory(event,"zhonggu-vehicle-media-v1");
 function specFrom(url){
   const m=typeof url==="string"&&url.length<=600&&url.match(/^https:\/\/(?:www|car|m|car\.m)\.autohome\.com\.cn\/(?:config\/)?spec\/([1-9]\d{2,7})(?:\.html|\/)?(?:[?#]\S*)?$/i);
   check(m);return m[1];
@@ -64,9 +62,7 @@ async function savePhoto(event,b){
   const w=bytes.readUInt16LE(pos+14)&16383,h=bytes.readUInt16LE(pos+16)&16383;
   if(pos!==12)check(bytes.readUIntLE(24,3)+1===w&&bytes.readUIntLE(27,3)+1===h);
   check(Math.min(w,h)>=300&&Math.max(w,h)<=1920);
-  const hash=crypto.createHash("sha256").update(bytes).digest("hex");
-  const store=await media(event);
-  await store.set(hash,new Uint8Array(bytes),{onlyIfNew:true});
+  const hash=await media.save(event,bytes);
   return {path:"images/vehicle-media/"+hash+".webp"};
 }
 // A configuration page can contain only the site logo and navigation icons.
@@ -95,4 +91,4 @@ async function intake(event,b,actor){
   check(source?.spec===spec&&Array.isArray(source.photos),503);
   return {...source,photos:source.photos.filter(candidate),draft:prepare(source.facts,spec)};
 }
-module.exports={intake,mediaPath,media,prepare,specFrom,validateCopy};
+module.exports={intake,prepare,specFrom,validateCopy};

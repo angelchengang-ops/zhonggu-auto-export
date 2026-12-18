@@ -77,3 +77,6 @@
   to = "/.netlify/functions/vehicle-photo?key=:splat"
   status = 200
   force = true
+
+[[context.deploy-preview.plugins]]
+  package = "./ops/vehicle-catalog/media-check"

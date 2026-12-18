@@ -46,10 +46,10 @@ async function refresh(event){
   console.info("Vehicle cache verified",saved.head,saved.items.length);
 }
 async function verifyImages(images,event){
-  const {mediaPath,media}=require("./vehicle-intake");
+  const {mediaPath,verify}=require("./vehicle-media");
   for(let i=0;i<images.length;i+=5)await Promise.all(images.slice(i,i+5).map(async path=>{
     const match=mediaPath.exec(path);
-    if(match){check(await (await media(event)).getMetadata(match[1]),424);return}
+    if(match){check(await verify(event,match[1]),424);return}
     const url=new URL("/"+path,"https://zhongguauto.com");
     check(url.origin==="https://zhongguauto.com"&&url.pathname.startsWith("/images/"));
     const response=await fetch(url,{method:"HEAD",redirect:"error",signal:AbortSignal.timeout(3500)});
