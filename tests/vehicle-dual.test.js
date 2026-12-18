@@ -132,3 +132,27 @@ test("OpenAI requires native scripts in both language fields and the server stil
    assert.throws(()=>ai.validated(f,JSON.stringify({...copy,[field]:copy.title}),validateCopy),reason);
  }
 });
+
+test("backup writer consumes exact glossary entries and excludes untranslated source text from every field",async()=>{
+ const url="https://zhongguauto.com/.netlify/ai";
+ const env={OPENAI_API_KEY:"mock",OPENAI_BASE_URL:url,NETLIFY_AI_GATEWAY_URL:url};
+ const f=ai.filterFacts({...facts,body:"两厢车",transmission:"自动"});
+ const result={...copy,ru:"Автомобиль Geely Galaxy Xingyuan 410km Zizai 2026 года с запасом хода 410 km.",
+   ar:"سيارة Geely Galaxy Xingyuan 410km Zizai موديل 2026 كهربائية."};
+ await ai.fallback(env,f,null,async(u,opts)=>{
+   const body=JSON.parse(opts.body);
+   const input=JSON.parse(body.messages[1].content);
+   assert.deepEqual(input,{brand:"Geely Galaxy",model:"Xingyuan",year:"2026",trim:"410km Zizai Edition",energy:"Battery electric",range:"410 km",transmission:"Automatic",body:"两厢车"});
+   assert.doesNotMatch(body.messages[0].content,/吉利银河|星愿/);
+   const props=body.response_format.json_schema.schema.properties;
+   for(const [k,property] of Object.entries(props)){
+     const matches=v=>property.enum?property.enum.includes(v):new RegExp(property.pattern,"u").test(v);
+     assert(matches(result[k]),k);assert(!matches(result[k]+"原文"),k);
+     if(["title","trim","fr","es","ar","ru","description"].includes(k))assert(!matches(result[k].replace("Zizai","")),k);
+   }
+   return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(result)}}]});
+ });
+ assert.equal(ai.requestFor(f,result).input.facts.model,"星愿");
+ assert.equal(ai.requestFor(f,result).input.facts.energy,"纯电动");
+ assert.throws(()=>ai.validated(f,JSON.stringify({...result,specs:"Energy: 纯电动"}),validateCopy),/规格含有未翻译的中文/);
+});
