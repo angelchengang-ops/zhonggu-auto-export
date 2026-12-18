@@ -13,7 +13,9 @@ export default async function vehicleCopy(req){
     let o,g;
     try{o=new URL(e.OPENAI_BASE_URL)}catch{}
     try{g=new URL(e.NETLIFY_AI_GATEWAY_URL)}catch{}
-    return reply(200,{own:o?.origin===new URL(req.url).origin,reserved:o?.pathname?.startsWith("/.netlify/"),
+    const pathClass=u=>u?.pathname.split("/").map(s=>["",".netlify","ai","ai-gateway","gateway","openai","providers","provider","v1","api","proxy","models","openai-compatible","ai_gateway","v2"].includes(s)?s:"*").join("/");
+    const productionShape=o&&g&&!!ai.config({OPENAI_API_KEY:"mock",OPENAI_BASE_URL:"https://zhongguauto.com"+o.pathname,NETLIFY_AI_GATEWAY_URL:"https://zhongguauto.com"+g.pathname});
+    return reply(200,{productionShape,baseClass:pathClass(o),gatewayClass:pathClass(g),own:o?.origin===new URL(req.url).origin,reserved:o?.pathname?.startsWith("/.netlify/"),
       openai:/\/openai\/?$/.test(o?.pathname||""),matchesGateway:!!g&&o?.pathname===g.pathname.replace(/\/$/,"")+"/openai",
       standard:!!o&&/^\/\.netlify\/(?:ai|ai-gateway)\/openai\/?$/.test(o.pathname),
       valid:!!ai.config(e),platform:!!e.NETLIFY_AI_GATEWAY_KEY,provider:!!e.OPENAI_API_KEY,

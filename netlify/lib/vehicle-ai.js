@@ -11,8 +11,16 @@ function config(env){
   try{
     if(!env.OPENAI_API_KEY||!env.OPENAI_BASE_URL)return null;
     const base=new URL(env.OPENAI_BASE_URL);
-    if(base.protocol!=="https:"||base.username||base.password||base.port||base.search||base.hash||
-       !/\.netlify\.(?:com|app)$/i.test(base.hostname))return null;
+    const safe=u=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash;
+    if(!safe(base))return null;
+    // Netlify mounts the gateway on the site's own origin, including its
+    // primary custom domain. Never trust a Host header or a netlify.app suffix.
+    const gateway=new URL(env.NETLIFY_AI_GATEWAY_URL);
+    const root=gateway.pathname.replace(/\/+$/,"");
+    if(!safe(gateway)||gateway.origin!==base.origin||base.origin!=="https://zhongguauto.com"||
+       !/^\/\.netlify\/ai[a-z0-9_/-]*$/i.test(root)||
+       !(base.pathname===root||base.pathname.startsWith(root+"/"))||
+       !/^\/\.netlify\/[a-z0-9_/-]+$/i.test(base.pathname))return null;
     base.pathname=base.pathname.replace(/\/+$/,"").replace(/\/v1$/,"")+"/v1/chat/completions";
     return {url:base.href,key:env.OPENAI_API_KEY};
   }catch{return null}
