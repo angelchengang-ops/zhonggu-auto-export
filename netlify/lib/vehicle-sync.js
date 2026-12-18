@@ -65,7 +65,7 @@ async function manage(event,user){
     try{b=JSON.parse(event.body)}catch{check(false)}
     check(b&&typeof b.action==="string");
     if(b.action!=="uploadPhoto")check(Buffer.byteLength(event.body)<60000);
-    if(["recognize","generate","photo","uploadPhoto"].includes(b.action))
+    if(["testAI","recognize","generate","photo","uploadPhoto"].includes(b.action))
       return require("./vehicle-intake").intake(event,b,actor);
   }
   const timeline=(before)=>catalog.gateway({action:"timeline",actor,id:b.id,before});

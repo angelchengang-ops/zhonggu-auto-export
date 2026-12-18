@@ -9,7 +9,19 @@ export function start({api,rows,editor,thumbs,lock}){
   panel.innerHTML='<p>粘贴汽车之家单一配置页链接。仅提取车辆资料，报价、库存和图片使用权由你确认。</p>'+
     '<label>汽车之家链接<input id="originSpec" type="url" maxlength="600" required placeholder="https://car.autohome.com.cn/config/spec/…"></label>'+
     '<details><summary>无法访问时，粘贴配置表</summary><label>首行写车型、年款和配置，以下每行一项，如「品牌：吉利银河」<textarea rows="6" id="sourceExtra" maxlength="8000"></textarea></label></details>'+
-    '<button class="cta" type="button" id="recognize">识别车辆</button>';
+    '<button class="cta" type="button" id="recognize">识别车辆</button>'+
+    '<details><summary>AI 服务检查</summary><p>首次使用时，发送一组固定的吉利星愿参数到 Netlify AI Gateway（OpenAI）。使用站点额度，不保存车辆或发布内容。</p><button type="button" id="checkAI">用星愿样车检查 AI</button><p id="aiResult" role="status"></p></details>';
+  const aiHint=state=>({
+    unconfigured:"未配置车辆 AI 服务。可继续使用基础模板。",
+    untested:"样车测试尚未通过，已保留模板。",
+    attempted:"样车测试已执行或正在进行，暂用模板，不重复扣费。",
+    invalid:"AI 返回的参数或文案未通过校验，已保留原有资料。"
+  })[state]||"AI 暂时不可用，已保留原有资料。";
+  $("checkAI").onclick=()=>run("正在检查 AI 服务…",async()=>{
+    const result=await api({action:"testAI"});
+    $("aiResult").textContent=result.enabled?"AI 样车验证已通过。"+(result.sampleTitle||""):aiHint(result.state);
+    note("");
+  });
   async function run(label,fn){
     lock(true);note(label);
     try{await fn()}catch(e){note(e.message||"请检查输入后重试。")}finally{lock(false)}
@@ -43,9 +55,9 @@ export function start({api,rows,editor,thumbs,lock}){
       $("actions").innerHTML='<button type="button" class="cta" data-act="create">保存草稿</button>';
       $("heading").textContent="核对新车资料";
       $("writeCopy").onclick=()=>run("正在生成多语言草稿…",async()=>{
-        if(!confirm("将本次识别的车型参数发送给已配置的 AI 服务？生成后将替换英文资料和译文，请再次核实。")){note("");return}
+        if(!confirm("将识别到的车型参数通过 Netlify AI Gateway 发送给 OpenAI 并使用站点额度？生成后将替换英文资料和译文，请再次核实。")){note("");return}
         const res=await api({action:"generate",facts:record.facts});
-        if(!res.enabled){note("未配置车辆 AI 服务。保留基础模板，可手动完善。");return}
+        if(!res.enabled){note(aiHint(res.state));return}
         for(const [k,v] of Object.entries(res.copy))field(k).value=v;
         $("copyHint").textContent="已生成 AI 草稿，请逐项核对名称、参数、规格单位及译文。";note("");
       });
@@ -68,7 +80,7 @@ export function start({api,rows,editor,thumbs,lock}){
           const {path}=await api({action:"uploadPhoto",bytes,rights:true});
           paths.add(path);field("photos").value=[...paths].join("\n");
           if(!field("cover").value)field("cover").value=path;
-          thumbs();$("photoState").textContent="已整理 "+paths.size+" 张，重复图片已合并。";
+          thumbs();$("photoState").textContent="已整理 "+paths.size+" 张，已校验主库和备份，重复图片已合并。";
         }finally{pic.close()}
       }
       $("uploads").onchange=()=>run("正在处理图片…",async()=>{

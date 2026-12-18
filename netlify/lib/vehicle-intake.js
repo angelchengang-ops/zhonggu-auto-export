@@ -79,11 +79,7 @@ async function intake(event,b,actor){
     check(b.rights===true&&candidate(b.url));
     return catalog.gateway({action:"photo",actor,url:b.url});
   }
-  if(b.action==="generate"){
-    check(b.facts&&typeof b.facts==="object"&&!Array.isArray(b.facts));
-    const ret=await catalog.gateway({action:"generate",actor,facts:b.facts});
-    return ret.enabled?{enabled:true,copy:validateCopy(ret.copy)}:{enabled:false};
-  }
+  if(b.action==="testAI"||b.action==="generate")return require("./vehicle-ai").run(event,b,validateCopy);
   const spec=specFrom(b.url);
   const extra=b.extra||"";
   check(typeof extra==="string"&&extra.length<=8000);
