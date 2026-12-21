@@ -256,7 +256,7 @@ async function checkTasks(browser,actor,width){
  let lead=f.reset({id:"QA-followup",name:"Task fixture",assignedTo:"fixture-sales",country:"Fixture",
    source:"manual",sourceType:"manual",email:"qa@example.invalid",status:"assigned",notes:[],
    replyChannel:"email",createdAt:new Date().toISOString()},Date.now()-2*f.DAY);
- let writes=0,filtered=false,deny=true;
+ let writes=0,filtered=false,deny=true,drop=true,firstId,refreshFailures=0,refreshCheck=false;
  await page.route("**/*",async route=>{
    const req=route.request(),url=new URL(req.url()),path=url.pathname;
    const respond=(json,status=200)=>route.fulfill({status,json});
@@ -270,14 +270,20 @@ async function checkTasks(browser,actor,width){
    if(path==="/api/admin/inquiries"){
      const key=url.searchParams.get("due");
      if(key==="overdue")filtered=true;
+     if(refreshCheck && !refreshFailures++)return respond({code:"CRM_UNAVAILABLE"},503);
      return respond({items:f.select([lead],key),page:1});
    }
    if(path.endsWith("/QA-followup"))return respond({inquiry:{...lead,...f.describe(lead),followupResults:f.results,lostReasons:f.reasons}});
    if(path.endsWith("/follow-up")){
      writes++;
-     if(deny){deny=false;return respond({message:"fixture retry"},503);}
+     const attempt=req.postDataJSON();
+     if(deny){firstId=attempt.requestId;deny=false;return respond({message:"fixture retry"},503);}
+     assert.equal(attempt.requestId,firstId);
+     assert.match(firstId,/^[0-9a-f-]{36}$/);
+     if(!drop)return respond({inquiry:{...lead,...f.describe(lead)},summary:lead,replayed:true});
      try{
        lead=f.complete(lead,req.postDataJSON(),actor);
+       if(drop){drop=false;return route.abort("connectionreset");}
        return respond({inquiry:{...lead,...f.describe(lead),followupResults:f.results,lostReasons:f.reasons},summary:lead});
      }catch(e){return respond({message:e.message},400);}
    }
@@ -320,8 +326,13 @@ async function checkTasks(browser,actor,width){
    await dialog.waitFor({state:"hidden"});
    await page.waitForFunction(()=>document.querySelector('#taskCounts [data-bucket=overdue] strong').textContent==="0");
    await page.locator("#rows tr").waitFor({state:"detached"});
-   assert.equal(writes,2);
+   assert.equal(writes,3); // rejected, saved with lost response, same-ID confirmation
    assert.equal(lead.notes.length,1);
+   refreshCheck=true;
+   await page.locator("#refresh").click();
+   await page.waitForFunction(()=>!document.getElementById("refresh").disabled);
+   assert.equal(refreshFailures,2);
+   assert.equal(await page.locator("#refresh").innerText(),"刷新");
    assert.equal(lead.status,"quoted");
    assert.deepEqual(errors,[]);
    console.log("PASS follow-up "+actor.role+" "+width+"px: filters, required inputs, save retry, updated task counts");

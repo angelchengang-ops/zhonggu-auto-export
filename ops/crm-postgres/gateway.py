@@ -20,8 +20,62 @@ DSN = "dbname=zhonggu_crm user=crm_gateway host=/var/run/postgresql connect_time
 META = {"approved-test-isolation-20260903.json", "whatsapp-settings.json"}
 
 
+def with_flags(conn, scope):
+    result = snapshot(conn, scope)
+    result["marked"] = [r[0] for r in conn.execute("SELECT lead_id FROM crm.owner_test")]
+    result["registry"] = dispatch(conn, {"op": "getMeta", "key": "approved-test-isolation-20260903.json"}) or {}
+    result["followupProtocol"] = 1
+    return result
+
+
+def append_followup(conn, data):
+    # Serialize against ordinary commits, owner marks and recovery changes.
+    # No external calls are made while this transaction holds the lock.
+    conn.execute("SELECT pg_advisory_xact_lock(9408201267)")
+    target = data["id"]
+    scope = {"kind": "ids", "ids": [target]}
+    current = with_flags(conn, scope)
+    if not current["items"] or target in current["marked"]:
+        raise Conflict("Unavailable")
+    row = current["items"][0]
+    actor, note = data["actor"], data["note"]
+    owner = row.get("assignedTo") or row.get("assigned_to") or row.get("owner")
+    if (row.get("is_test") or row.get("isTest") or not actor.get("id") or
+            actor["id"] != note["authorId"] or actor["role"] not in ("sales", "admin") or
+            (actor["role"] == "sales" and owner != actor["id"]) or
+            target in current["registry"].get("entries", {})):
+        raise Conflict("Unavailable")
+    if not note.get("requestId") or not note.get("requestHash"):
+        raise ValueError("Missing request identifier")
+    for previous in row.get("notes", []):
+        if previous.get("requestId") == note["requestId"]:
+            if (previous.get("authorId") != actor["id"] or
+                    previous.get("requestHash") != note["requestHash"]):
+                raise Conflict("Different submission")
+            return {**current, "replayed": True}
+    if current["version"] != data["version"]:
+        raise Conflict("Stale follow-up")
+    patch = data["patch"]
+    if (set(patch) - {"status", "updatedAt", "followup", "lastFollowUpAt"} or
+            patch["followup"].get("duplicateOf") or
+            patch["followup"]["events"][-1]["noteId"] != note["id"]):
+        raise ValueError("Invalid follow-up")
+    # Preserve all unknown fields and all prior notes on the actual row.
+    updated = {**row, **patch, "note": note["text"], "notes": [*row.get("notes", []), note]}
+    if not commit(conn, scope, current["version"], [updated])["modified"]:
+        raise Conflict("Changed")
+    return {**with_flags(conn, scope), "replayed": False}
+
+
 def dispatch(conn, data):
     op = data.get("op")
+    if op == "appendFollowup":
+        return append_followup(conn, data)
+    if op == "snapshot" and data.get("includeFlags") is True:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        return with_flags(conn, data["scope"])
+    if op in ("mark", "setMeta"):
+        conn.execute("SELECT pg_advisory_xact_lock(9408201267)")
     if op == "searchPage":
         return search_page(conn, data)
     if op == "storeSummaries":
@@ -51,6 +105,8 @@ def dispatch(conn, data):
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *args):
         pass  # Never log customer payloads or authentication headers.
 
@@ -60,7 +116,11 @@ class Handler(BaseHTTPRequestHandler):
         compressed = len(payload) >= 4096 and any(value.strip() == "gzip" for value in encodings)
         if compressed:
             payload = gzip.compress(payload, compresslevel=3)
+        if status != 200:
+            self.close_connection = True
         self.send_response(status)
+        if self.close_connection:
+            self.send_header("Connection", "close")
         if compressed:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Vary", "Accept-Encoding")
@@ -69,6 +129,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(12)
 
     def do_POST(self):
         try:
@@ -90,7 +154,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {})
         except Conflict:
             self.reply(409, {})
-        except (OSError, psycopg.Error):
+        except (OSError, psycopg.Error) as exc:
+            print("crm-gateway", type(exc).__name__, flush=True)
             self.reply(503, {})
 
 

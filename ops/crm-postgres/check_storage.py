@@ -33,3 +33,48 @@ with psycopg.connect() as conn:
     assert not commit(conn,scope,first["version"],first["items"])["modified"]
     assert snapshot(conn,scope)["items"] == [saved]
 print("Verified legacy round-trip, isolated metadata, 50 independent writes and stale update handling")
+
+# Use the same dispatcher as the service against disposable PostgreSQL.
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ["CRM_KEY_FILE"] = str(Path(tmp) / "test.key")
+    Path(os.environ["CRM_KEY_FILE"]).write_bytes(os.urandom(48).hex().encode())
+    from gateway import dispatch, Conflict
+
+def query(data):
+    with psycopg.connect() as conn:
+        return dispatch(conn, data)
+
+scope = {"kind":"ids","ids":["test-0"]}
+read = {"op":"snapshot","scope":scope,"includeFlags":True}
+initial = query(read)
+assert "old-1" in initial["marked"] and initial["registry"]["fixture"]
+assert initial["followupProtocol"] == 1
+note = {"requestId":str(uuid4()),"requestHash":"fixture", "id":"note-1",
+        "authorId":"a", "text":"test follow-up"}
+write = {"op":"appendFollowup","actor":{"id":"a","role":"admin"},
+         "version":initial["version"], "id":"test-0","note":note,
+         "patch":{"status":"contacted","updatedAt":"2026-12-10T00:00:00Z",
+                  "followup":{"events":[{"noteId":"note-1"}]}}}
+
+def must_conflict(payload):
+    try:
+        query(payload)
+    except Conflict:
+        return
+    raise AssertionError("Expected conflict")
+
+must_conflict({**write, "actor":{"id":"a","role":"sales"}})
+with ThreadPoolExecutor(max_workers=6) as pool:
+    replies = list(pool.map(query, [write]*12))
+assert sum(not r["replayed"] for r in replies)==1
+after = query(read)
+assert after["items"][0]["notes"]==[note] and after["version"]!=initial["version"]
+must_conflict({**write, "note":{**note, "requestHash":"changed"}})
+must_conflict({**write, "note":{**note, "requestId":str(uuid4())}})
+query({"op":"mark","id":"test-0","enabled":True})
+must_conflict(write)
+must_conflict({**write,"version":after["version"],"note":{**note,"requestId":str(uuid4())}})
+assert query(read)["items"][0]["notes"]==[note]
+print("Verified follow-up CAS, replay, current owner, manual isolation and atomic flags")

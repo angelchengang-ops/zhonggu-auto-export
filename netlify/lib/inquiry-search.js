@@ -32,7 +32,7 @@ async function pageOfInquiries(user, params, page, size) {
   const customersOnly = params.get("leadType") === "all";
   // A cached page cannot determine today's tasks. Filter before pagination.
   // The summary index omits staff preferences. Scope and match full records before slicing.
-  if (!params.get("due") && !require("./purchase-needs").active(params) && await pg.mode() === "postgres") {
+  if (params.get("overview")!=="1" && !params.get("due") && !require("./purchase-needs").active(params) && await pg.mode() === "postgres") {
     const result = await indexedPage({actor:{id:user.id, role:user.role}, filters:crm.inquiryFilters(params, customersOnly), page, size}, 1);
     if (result) return result;
   }
@@ -42,7 +42,7 @@ async function pageOfInquiries(user, params, page, size) {
   const matches = customersOnly ? filtered.filter(item => crm.sourceTypeOf(item) !== "whatsapp_click") : filtered;
   const current = Math.min(page, Math.max(1, Math.ceil(matches.length / size)));
   // A task query already needs the current snapshot. Reuse it for the dashboard.
-  const extra=params.get("due") && params.get("overview")==="1"
+  const extra=params.get("overview")==="1"
     ? {overview:require("./inquiry-overview").overview(user,visible)} : {};
   return {...extra, items:matches.slice((current-1)*size, current*size).map(summary), total:matches.length, page:current};
 }
