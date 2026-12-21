@@ -12,9 +12,9 @@ function client(event) {
   const device = [/iPhone|iPad|Android|Windows|Macintosh|Linux/i, /Edg|Firefox|Chrome|Safari/i].map(re => ua.match(re)?.[0]).filter(Boolean).join(" / ");
   return { ip: isIP(ip) ? ip : "", device };
 }
-async function record(store, user, kind, target, detail = {}) {
-  const now = Date.now();
-  const key = "events/" + day(now) + "/" + (9999999999999-now) + "-" + randomUUID();
+async function record(store, user, kind, target, detail = {}, receipt) {
+  const now = receipt ? Date.parse(receipt.createdAt) : Date.now();
+  const key = "events/" + day(now) + "/" + (9999999999999-now) + "-" + (receipt ? hash(JSON.stringify([target,user.id,receipt.requestId])) : randomUUID());
   if (detail.newIp) await store.setJSON("alerts/"+day(now)+"/"+hash(user.username+"/"+detail.ip), {time:now}, {onlyIfNew:true});
   await store.setJSON(key, { time: now, actor: actor(user), kind, target, ...detail }, { onlyIfNew: true });
 }

@@ -241,5 +241,5 @@ function describe(l,now=Date.now()){
     dealCount:sales.length,dealUnits:known.reduce((sum,d)=>sum+d.units,0),unknownUnits:sales.length-known.length,
     lastDealAt:sales.at(-1)?.at,nextFollowUpAt:t?.days!==undefined?iso(t.due):null,assignedAt:l.followup?.assignedAt||null};
 }
-module.exports={MIN,DAY,dayStart,minute,date,elapsed,addWork,results,reasons,launch,eligible,stopped,
+module.exports={reachable,MIN,DAY,dayStart,minute,date,elapsed,addWork,results,reasons,launch,eligible,stopped,
   reset,contactChange,version,complete,task,counts,select,describe,options,merged,duplicateReason,portfolio,contactPaused};

@@ -50,7 +50,7 @@ exports.handler = async (event) => {
     const detail=require("../lib/customer-profile").detail(item,user);
     delete detail.followup;
     const follow=require("../lib/followup");
-    return {...detail,...follow.describe(item),followupResults:follow.options(item,user),lostReasons:follow.reasons};
+    return {...detail,followupContext:require("../lib/crm-followup-save").context(item,user),...follow.describe(item),followupResults:follow.options(item,user),lostReasons:follow.reasons};
   };
   const path = url.pathname;
   const parts = partsAfterInquiries(path);
@@ -111,13 +111,17 @@ exports.handler = async (event) => {
     if(event.httpMethod!=="POST")return json(405,{success:false,message:"请使用跟进表单。"});
     if(!/^application\/json(?:;|$)/i.test(event.headers?.["content-type"]||event.headers?.["Content-Type"]||""))
       return json(415,{success:false,message:"请从客户详情保存。"});
-    const change=await require("./crm-store").recordFollowup(parts[0],parseBody(event),user);
+    const payload=parseBody(event);
+    const change=await require("./crm-store").recordFollowup(parts[0],payload,user);
     if(!change)return json(404,{success:false,message:"客户已改派或无权查看。"});
     const {before,after}=change;
     let auditDelayed=false;
-    try{await security.audit(event,user,"修改询盘",after.id,{changes:security.changes(before,after)});}
+    try{
+      const receipt=payload.requestId && after.notes.find(n=>n.requestId===payload.requestId && n.authorId===user.id);
+      await security.audit(event,user,"修改询盘",after.id,{changes:change.replayed?{note:"已更新，详见询盘"}:security.changes(before,after)},receipt);
+    }
     catch{auditDelayed=true;}
-    return json(200,{success:true,ok:true,inquiry:present(after),summary:security.summary(after),auditDelayed});
+    return json(200,{success:true,ok:true,inquiry:present(after),summary:security.summary(after),replayed:!!change.replayed,auditDelayed});
   }
   const salesCreate = user.role === "sales" && event.httpMethod === "POST" && parts.length === 0;
   if (user.role !== "admin" && !salesCreate) {
@@ -202,6 +206,8 @@ exports.handler = async (event) => {
 
   return json(405, { ok: false, success: false, message: "Method not allowed" });
   } catch (error) {
+    if(error.code==="CRM_UNAVAILABLE" || error.message==="fetch failed")
+      return json(503,{ok:false,success:false,code:"CRM_UNAVAILABLE",message:"CRM 连接不稳定，请稍后重试。"});
     return json(error.statusCode || 500, { ok: false, success: false, message: error.message });
   }
 };

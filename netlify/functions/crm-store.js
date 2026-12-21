@@ -1,4 +1,5 @@
 const follow=require("../lib/followup");
+const followSave=require("../lib/crm-followup-save");
 const needs=require("../lib/purchase-needs");
 const postgres = require("../lib/crm-postgres");
 const crypto = require("crypto");
@@ -431,8 +432,24 @@ const readLeads = async (options = {}) => {
     try { formsImport = await importNetlifyFormsIfConfigured(); }
     catch (error) { formsImport = { enabled: true, imported: 0, error: error.message }; }
   }
-  const [originals, marked] = await Promise.all([readLeadsRaw(options.id), markedIds()]);
-  const items = originals.map(item => classifyLead(item, marked.has(item.id)));
+  let items;
+  if(await postgres.mode()==="postgres"){
+    const scope=options.id?{kind:"ids",ids:[options.id]}:{kind:"all"};
+    const bundle=await postgres.rpc({op:"snapshot",scope,includeFlags:true});
+    if(bundle.followupProtocol===1){
+      items=followSave.fromBundle(bundle,normalizeLead,options.id);
+    }else{
+      // Old gateway ignores includeFlags. Reuse its snapshot and fetch the two
+      // isolation sources on the warm connection. Never infer an empty list.
+      const registry=await readJson(RECOVERY_KEY,{});
+      const marked=await markedIds();
+      items=bundle.items.map(raw=>{const item=legacyRecovery.applyIsolation(normalizeLead(raw),registry);
+        return classifyLead(item,marked.has(item.id));});
+    }
+  }else{
+    const [originals, marked]=await Promise.all([readLeadsRaw(options.id),markedIds()]);
+    items=originals.map(item=>classifyLead(item,marked.has(item.id)));
+  }
   items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   return { items, formsImport };
 };
@@ -539,13 +556,21 @@ async function editProfile(id, input, user, review=false) {
 
 async function recordFollowup(id,input,user){
   const linking=user.role==="admin" && Boolean(input?.duplicateOf);
+  const receipt=followSave.identity(id,input,user);
+  if(receipt && !linking && input.context && await writableMode()==="postgres"){
+    const state=followSave.unpack(input.context,id,user);
+    if(state)return followSave.append(id,input,user,receipt,state,normalizeLead);
+  }
   const scope=linking?{kind:"all"}:{kind:"ids",ids:[id]};
   return mutateLeads(async items=>{
     const index=items.findIndex(l=>l.id===id);
     const lead=items[index];
     if(!lead || (user.role!=="admin" && (!user.id || user.id!==lead.assignedTo)))return {value:null};
     if((await markedIds()).has(id))throw Object.assign(new Error("测试记录只读。"),{statusCode:403});
+    if(lead.is_test)throw Object.assign(new Error("测试记录只读。"),{statusCode:403});
+    if(followSave.replay(lead,receipt,user))return {value:{before:lead,after:lead,replayed:true}};
     const saved=normalizeLead(follow.complete(lead,input,user));
+    if(receipt)Object.assign(saved.notes.at(-1),receipt);
     if(follow.merged(saved)){
       const master=items.find(row=>row.id===saved.followup.duplicateOf);
       const child=items.some(row=>row.followup?.duplicateOf===id);
