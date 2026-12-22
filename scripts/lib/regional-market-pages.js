@@ -4,8 +4,8 @@ module.exports = ({ pageShell, contactSection, faqSchema, write, read, escapeHtm
     {
       slug: 'egypt', country: 'Egypt', region: 'Africa',
       en: {
-        title: 'Import Cars from China to Egypt | FOB, CIF & ACI Checklist',
-        description: 'Compare China vehicle supply for Egypt. Prepare trim details, an FOB or CIF shipping inquiry and Nafeza ACI document checks before selecting export stock.',
+        title: 'Import Cars from China to Egypt | FOB Prices and ACI Checks',
+        description: 'Request an FOB price or a CIF quote to your Egyptian port. Compare trims and review the invoice and shipping details for Nafeza ACI with your importer.',
         h1: 'Import Cars from China to Egypt',
         intro: 'Start with the importer and document route, then choose the vehicle. Zhonggu Auto Export supports China-side sourcing and quotation inquiries for Egyptian dealers and buyers comparing Geely, Bestune and other listed models. A China stock listing does not establish Egyptian import eligibility.',
         sections: [
@@ -64,12 +64,13 @@ module.exports = ({ pageShell, contactSection, faqSchema, write, read, escapeHtm
         message: 'Please quote vehicles for Iraq. Model/trim: __; new or used: __; quantity: __; entry port: __; final city: __; timetable: __. Please separate vehicle, sea freight and onward delivery costs and list documents available.'
       },
       ar: {
-        title: 'استيراد السيارات من الصين إلى العراق | عرض شحن إلى أم قصر',
-        description: 'توريد سيارات من الصين للعراق مع مراجعة الفئة ورقم VIN والمطابقة. اطلب عرض FOB أو CIF إلى أم قصر وحدد متطلبات النقل إلى مدينتك قبل الشراء.',
+        title: 'استيراد السيارات من الصين إلى العراق | تكلفة الشحن إلى أم قصر',
+        description: 'اطلب سعر السيارة في الصين وعرض شحن إلى أم قصر. قارن تكلفة الوصول إلى الميناء مع تكلفة النقل إلى بغداد أو البصرة، وراجع الفئة ورقم الهيكل قبل الشراء.',
         h1: 'استيراد السيارات من الصين إلى العراق',
         intro: 'ابدأ بتحديد السيارة والمستندات ووجهة التسليم. تستقبل Zhonggu Auto Export طلبات التجار والأساطيل والأفراد في العراق للتحقق من خيارات التوريد من الصين. يجب تأكيد التوفر وأهلية الاستيراد وترتيبات الشحن للوحدات المختارة.',
         sections: [
           ['حدد وجهة التسليم بعد الميناء', '<p>لطلب الشحن البحري، وضح إن كنت تريد تقييم عرض إلى أم قصر، واذكر المدينة النهائية مثل البصرة أو بغداد. وإذا كانت الوجهة أربيل أو مدينة أخرى، حدد منفذ الدخول والمسار المطلوب بدلاً من افتراض تطابق إجراءات التخليص والنقل الداخلي.</p><p>أكد مع وكيل الاستلام الجهة المسؤولة عن رسوم المحطة والإفراج والنقل اللاحق. عرض الوصول إلى الميناء لا يعني تلقائياً التسليم إلى الباب أو تأكيد توفر المسار وموعد الشحن.</p>'],
+          ['ماذا يشمل عرض الشحن إلى أم قصر؟', '<p>إذا كانت الوجهة النهائية بغداد، اطلب عرضاً يفصل بين سعر السيارة في ميناء الشحن الصيني وأجرة الشحن والتأمين إلى أم قصر. اطلب أيضاً تقديراً منفصلاً لمصاريف الميناء والنقل البري إلى بغداد، وحدد من سيدفع كل بند.</p><p>عند <a href="#contact">طلب عرض للعراق</a>، اذكر عدد السيارات والفئة المطلوبة والمدينة النهائية، وهل لديك وكيل يتولى الاستلام في الميناء.</p>'],
           ['راجع المطابقة قبل اختيار المخزون', '<p>أرسل الفئة الدقيقة وتاريخ الإنتاج ورقم VIN أو مرجع الوحدة والمحرك ونوع الوقود إلى ممثلك العراقي المرخص. أكد متطلبات الاستيراد والتسجيل السارية لمنفذ الدخول قبل الشراء.</p><p>يمكن الرجوع إلى <a href="https://www.cosqc.gov.iq/">الجهاز المركزي للتقييس والسيطرة النوعية</a> للاستفسار الرسمي عن المواصفات. ورقة تجهيزات السوق الصينية لا تثبت المطابقة العراقية أو الموافقة على التسجيل. لا تقدم هذه الصفحة ضماناً لسنوات الموديل المسموح بها أو نسبة الضريبة أو شهادة اعتماد.</p>'],
           ['قارن سيارات البنزين حسب الوحدة', '<div class="seo-card-grid"><article class="seo-card"><h3>جيلي كولراي Battle</h3><p>راجع المواصفات المرجعية ثم أكد المحرك وناقل الحركة وتجهيزات التبريد ولغة النظام وتوفر القطع. لا نصف سيارة غير موثقة بأنها ذات مواصفات خليجية.</p><a href="/geely-coolray-battle-edition.html">مواصفات Battle بالإنجليزية</a></article><article class="seo-card"><h3>بستيون B70 المستعملة</h3><p>راجع عروض الصين لموديلات 2021-2023 فقط بعد تأكيد شروط الإنتاج والتسجيل المناسبة مع ممثلك. اطلب المسافة الفعلية وأدلة الحالة ورقم VIN.</p><a href="/used-bestune-b70-wholesale.html">مقارنة B70 وفحص الشراء بالإنجليزية</a></article></div>'],
           ['جهز طلب سعر مفصلاً', '<p>اذكر الموديل والفئة، جديدة أو مستعملة، الكمية، العملة، ميناء المغادرة إن كان معروفاً، منفذ الدخول العراقي، المدينة النهائية وموعد الشراء. اطلب فصل قيمة السيارة والشحن والتأمين مع صلاحية العرض والاستثناءات.</p><p>للسيارات المستعملة، قارن حالة وسجلات كل وحدة؛ سعر الدفعة لا يعني تطابق التجهيزات. وللكهربائية، أكد منفذ الشحن والشاحن وترتيبات الخدمة. اطلب تأكيد المسار وتوفر الشحن الحالي؛ لا نعلن مدة وصول أو إبحار ثابتة.</p>']

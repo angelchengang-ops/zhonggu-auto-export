@@ -19,8 +19,20 @@ for(const [key,text] of Object.entries(shell)){
   const hit=text.match(/.{0,55}(?:6,500|bestune-b70|Used 2022).{0,35}/i);
   if(hit)throw Error("Unresolved public example in "+key+": "+hit[0]);
 }
-const base=require("../cars.json").map(c=>({id:c.id,path:"/"+(c.canonicalPath||c.urlPath||(c.slug||c.id)+".html").replace(/^\/+/,""),
-  title:c.title?.en||c.model,category:c.category,raw:c.salePriceDisplay||c.fobPriceDisplay||c.fobNanShaUsd||c.price}));
+// Only ship public display fields for legacy records. Price and supply must
+// always come from the current feed. Use the gallery shown on the detail page.
+const {productSku}=require("./lib/product-sku");
+const base=require("../cars.json").map(c=>{
+  const path="/"+(c.canonicalPath||c.urlPath||(c.slug||c.id)+".html").replace(/^\/+/, "");
+  const detail=fs.readFileSync(c.id+".html","utf8");
+  const cover=detail.match(/<meta property="og:image" content="https:\/\/zhongguauto\.com\/([^"]+)"/i)?.[1];
+  const image=cover&&cover.startsWith("images/")&&!cover.includes("..")&&fs.existsSync(cover)?cover:"";
+  const brand=c.brand?.en||c.brand;
+  const description=c.descriptionEn||c.description?.en||c.metaDescription||"";
+  return {id:c.id,path,title:c.title?.en||c.model,category:c.category,
+    raw:c.salePriceDisplay||c.fobPriceDisplay||c.fobNanShaUsd||c.price,
+    sku:productSku(c.id),brand,description,cover:image};
+});
 fs.mkdirSync("netlify/vehicle",{recursive:true});
 fs.writeFileSync("netlify/vehicle/shell.mjs","export default "+JSON.stringify({base,shell})+";\n");
 

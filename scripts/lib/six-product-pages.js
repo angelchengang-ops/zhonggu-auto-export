@@ -57,8 +57,8 @@ module.exports = function generateSixProductPages({ cars, read, write, pageShell
       '<div class="priority-vehicle-links">' + link('/geely-coolray-full-option.html','Full Option specification and actual media') + link('/geely-coolray-ready-stock-nansha-port.html','Nansha stock verification and shipping checklist') + link('/landing/geely-binyue-export-algeria/','Algeria-specific procurement guide') + '</div>'),
     '<section class="seo-section">');
   metadata('landing/geely-coolray-exporter-china/index.html',
-    'Geely Coolray / Binyue Prices & Export Options from China',
-    'Compare listed Geely Coolray trims and reference prices from China. Review Full Option media, Nansha stock checks and FOB/CIF inquiry requirements.',
+    'Geely Coolray (Binyue) FOB Prices from China | Trim Comparison',
+    'Compare manual, automatic and Full Option Coolray models. Check roof options and vehicle photos, then request an FOB quote for your quantity and loading port.',
     'Geely Coolray / Binyue Buying Guide from China');
 
 

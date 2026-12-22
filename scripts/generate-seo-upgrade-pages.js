@@ -235,8 +235,8 @@ const writeImporterCenterPage = () => {
 <section class="seo-section"><div class="container"><h2>Frequently Asked Questions</h2><div class="faq-list">${faqs.map(([q, a]) => `<article class="faq-item"><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></article>`).join('')}</div></div></section>
 ${contactSection({ heading: 'Request a China Importer Quotation', intro: 'Send your destination country, port, preferred models, quantity and purchasing schedule. We will check relevant stock and prepare the next quotation step.', model: 'China Car Importer Center', sourcePath: 'car-importer-center.html', message: 'I am a vehicle importer, dealer, trading company or fleet buyer. Please send current China vehicle stock and prepare an FOB or CIF quotation for my destination.', button: 'Request Importer Quote' })}`;
   write('car-importer-center.html', pageShell({
-    title: 'China Car Importer Center | Wholesale Vehicle Export',
-    description: 'China car importer center for dealers sourcing wholesale cars, new and used vehicles, FOB quotes, CIF inquiries and export support from China.',
+    title: 'Wholesale Cars from China | FOB and CIF Quotes for Dealers',
+    description: 'Compare new and used cars for a dealer order. Send your preferred models, quantities and destination port for a wholesale FOB quote or a CIF estimate.',
     path: 'car-importer-center.html',
     h1: 'China Car Importer Center',
     body,

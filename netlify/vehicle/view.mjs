@@ -81,15 +81,41 @@ function availabilityMarkup(html,r,lang){
   }).replace(/(<small>(?:Inventory status|Availability)<\/small>\s*<strong>)[^<]*(<\/strong>)/gi,
     (a,p,q)=>r?p+status+q:a);
 }
-function schema(r){
-  const product={"@context":"https://schema.org","@type":"Product",name:copy(r.title,r),url:abs+r.path};
-  if(r.content)product.image=r.content.photos.map(p=>abs+"/"+p);
-  if(r.listed&&r.offer.amount)product.offers={"@type":"Offer",url:abs+r.path,price:r.offer.amount,
-    priceCurrency:r.offer.currency==="RMB"?"CNY":"USD",...(r.offer.until?{priceValidUntil:r.offer.until}:{}),
-    ...(r.stock==="ready"||r.stock==="order"?{availability:"https://schema.org/"+(r.stock==="ready"?"InStock":"PreOrder")}:{})};
+// These two catalogue illustrations show a different model. Keep the page
+// visible, but only mark up the vehicle once its own photo has been approved.
+function productPhoto(id,src){
+  if(typeof src!=="string"||!/^images\/[^?#\\]+?\.(?:jpe?g|png|webp|avif)$/i.test(src)||src.includes(".."))return "";
+  if(id.startsWith("livan-x3-pro-")&&src==="images/new-cars/generic-new-car-bg-02.png")return "";
+  if(id==="gac-trumpchi-international-version-tw8-06"&&src==="images/new-cars/gac-gs4-max-01.png")return "";
+  return new URL("/"+src,abs).href;
+}
+function schema(r,base,lang="en"){
+  const o=r.offer;
+  if(!r.listed||["sold","paused"].includes(r.stock)||!["fob","sale"].includes(o?.mode)||
+    !Number.isSafeInteger(o.amount)||o.amount<=0||!["USD","RMB"].includes(o.currency))return "";
+  // Never combine a newer reviewed vehicle with a previous version's gallery.
+  const c=r.content||base;
+  if(!c)return "";
+  const image=[...new Set([c.cover,...(c.photos||[])].map(p=>productPhoto(r.id,p)).filter(Boolean))];
+  if(!image.length)return "";
+  const name=copy(r.title,r);
+  const text=copy(c[lang]||c.description||c.seo||"",r);
+  // A legacy description may include yesterday's quotation. Keep the number
+  // exclusively in the live Offer, even after a price or currency change.
+  const description=text&&!text.match(money)?text:name+" · "+statusText(r,lang);
+  const url=abs+r.path;
+  const product={"@context":"https://schema.org","@type":"Product",name,url,image,description,
+    ...(c.brand?{brand:{"@type":"Brand",name:c.brand}}:{}),
+    ...(base?.sku?{sku:base.sku}:{})};
+  const offer={"@type":"Offer",url,price:o.amount,priceCurrency:o.currency==="RMB"?"CNY":"USD",
+    itemCondition:"https://schema.org/"+(r.category==="used"?"UsedCondition":"NewCondition")};
+  if(o.until)offer.priceValidUntil=o.until;
+  if(r.stock==="ready")offer.availability="https://schema.org/InStock";
+  if(r.stock==="order")offer.availability="https://schema.org/PreOrder";
+  product.offers=offer;
   return '<script type="application/ld+json">'+json(product)+'</script>';
 }
-function page(r,shell,lang="en"){
+function page(r,shell,lang="en",baseline){
   const c=availabilityFields(r.content,r);
   lang=["en","fr","es","ar","ru"].includes(lang)?lang:"en";
   const name=esc(copy(r.title,r)), price=esc(r.label), url=abs+r.path;
@@ -98,7 +124,7 @@ function page(r,shell,lang="en"){
     'data-vehicle="'+name+'" href="'+base+'?text='+encodeURIComponent("Please confirm the current quotation and availability for "+r.title+"\n"+url)+'"'));
   const head=shell.assets.replace('<html lang="en">','<html lang="'+lang+'"'+(lang==="ar"?' dir="rtl"':'')+'>')+'<title>'+name+' | Zhonggu Auto</title><link rel="canonical" href="'+url+'">'+
     '<meta name="description" content="'+summary+'"><meta property="og:title" content="'+name+'"><meta property="og:description" content="'+summary+'">'+
-    (c?'<meta property="og:image" content="'+abs+'/'+esc(c.cover)+'">':'')+schema(r)+'</head>';
+    (c?'<meta property="og:image" content="'+abs+'/'+esc(c.cover)+'">':'')+schema(r,baseline,lang)+'</head>';
   const start=head+'<body class="vehicle-detail-page seo-page" data-vehicle-id="'+r.id+'" data-vehicle-name="'+name+
     '" data-vehicle-year="'+esc(c?.year)+'" data-vehicle-url="'+url+'" data-vehicle-price="'+(r.listed?price:"")+'">'+
     shell.header+'<main style="padding:8rem 0 3rem"><section class="container"><h1>'+name+'</h1>';
@@ -119,6 +145,7 @@ export function preview(r,shell,lang){
 export function view({base,shell},feed){
   const available=feed&&Array.isArray(feed.items);
   const items=available?feed.items.map(r=>feed.stale?{...r,stock:"unknown",label:ask,offer:{...r.offer,mode:"ask",amount:null}}:r):base.map(({raw,...r})=>({...r,listed:false,stock:"paused",label:ask,offer:{mode:"ask",amount:null}}));
+  const baseline=new Map(base.map(r=>[r.id,r]));
   const byId=new Map(items.map(r=>[r.id,r]));
   const byPath=new Map(items.map(r=>[r.path,r]));
   const byMoney=new Map();
@@ -158,7 +185,7 @@ export function view({base,shell},feed){
   }
   function html(source,path,lang){
     const detail=byPath.get(path)||byId.get(source.match(/<body[^>]*data-vehicle-id="([^"]+)"/)?.[1]);
-    if(detail&&(!detail.listed||detail.customPage||detail.path.startsWith('/vehicles/')))return page(detail,shell,lang);
+    if(detail&&(!detail.listed||detail.customPage||detail.path.startsWith('/vehicles/')))return page(detail,shell,lang,baseline.get(detail.id));
     // Protect per-SKU cards before handling unscoped references on landing pages.
     const cards=[];
     let result=source.replace(/<article\b[^>]*>[\s\S]*?<\/article>/gi,block=>{
@@ -187,6 +214,7 @@ export function view({base,shell},feed){
           if(v["@type"]==="Product"||v["@type"]==="Offer"){
             if(detail||v["@type"]==="Offer")return undefined;
             delete v.offers;
+            if(!v.review&&!v.aggregateRating)return undefined;
           }
           return Array.isArray(v)?v.filter(Boolean):v;
         });
@@ -196,10 +224,11 @@ export function view({base,shell},feed){
     result=result.replace(/<a\b[^>]*href="(\/[^"]+)"[^>]*>[\s\S]*?<\/a>/gi,(a,path)=>byPath.get(path)?.listed===false?"":a);
     const specific=detail||(path===nansha&&byId.get("geely-coolray-full-option"));
     result=availabilityMarkup(result,specific||null,lang);
+    // Keep search titles stable across stock changes. The live status remains
+    // next to the price, in the listing and in the page description.
     if(specific&&specific.listed){
-      result=result.replace(/(<title>[^<]*)(<\/title>)/i,(_,prefix,end)=>prefix+" · "+esc(statusText(specific,lang))+end)
-        .replace(/(<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content=")([^"]*)"/gi,
-          (_,k,v)=>k+v+" · "+esc(statusText(specific,lang))+'"');
+      result=result.replace(/(<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content=")([^"]*)"/gi,
+        (_,k,v)=>k+v+" · "+esc(statusText(specific,lang))+'"');
     }
     if(path===nansha&&specific){
       result=result.replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer">'+statusSpan(specific,lang,false)+'</p>');
@@ -211,7 +240,7 @@ export function view({base,shell},feed){
       }
 
       result=result.replace(/(data-vehicle-price="|name="sale_price" value="|data-price=")[^"]*"/g,(_,p)=>p+esc(detail.label)+'"')
-        .replace("</head>",schema(detail)+"</head>")
+        .replace("</head>",schema(detail,baseline.get(detail.id),lang)+"</head>")
         .replace(/<\/h1>/i,()=>'</h1><p class="vehicle-offer"><strong>'+label(detail)+' · '+esc(detail.label)+'</strong> · '+statusSpan(detail,lang)+'</p>');
     }
     // Discovery and non-JS fallback for new records. The existing grid renderer

@@ -151,6 +151,21 @@ const getVideos = (car) => {
     return { src, title: videoTitleFrom(item, index), description: videoDescriptionFrom(item), poster: videoPosterFrom(item), uploadDate: videoMetaFrom(item, 'uploadDate'), duration: videoMetaFrom(item, 'duration'), type: videoTypeFor(src), youtube: isYoutubeVideo(src) };
   }).filter(Boolean);
 };
+// Public search copy stays separate from the catalogue and from live prices.
+const searchCopy = {
+  'geely-coolray-battle-edition': {
+    title: 'Geely Coolray Battle Edition 1.5T 7DCT | FOB Price',
+    description: 'Check the Binyue L 1.5T engine and 7-speed DCT reference specs, compare equipment and request a Coolray Battle Edition FOB quote from China.'
+  },
+  'geely-coolray-full-option': {
+    title: 'Geely Coolray Full Option | Panoramic Roof and FOB Price',
+    description: 'See photos of the Geely Coolray with the panoramic sunroof package. Confirm the trim, colour and loading port for a current FOB quote.'
+  },
+  'livan-x3-pro-white-automatic-version': {
+    title: 'White Livan X3 Pro Automatic | China Export Price',
+    description: 'Request the FOB price for a white Livan X3 Pro automatic. Confirm the trim, roof option, quantity and delivery port before comparing quotes.'
+  }
+};
 const getDescription = (car, name) => englishValue(car.metaDescription || car.seoDescription || car.descriptionEn || car.description) || `Get latest price, stock list and export support for ${name} from China.`;
 const getNotice = (car) => car.isBatchInventory ? englishValue(car.noticeEn) || 'Vehicle mileage, color, configuration and availability may vary by unit. Please contact us for current inventory details.' : '';
 const normalizedSpec = (item) => {
@@ -312,9 +327,10 @@ const render = (car) => {
   const videos = getVideos(car);
   const img = galleryImages[0];
   const imgUrl = absoluteUrl(img);
-  const description = getDescription(car, name);
+  const search = searchCopy[id];
+  const description = search?.description || getDescription(car, name);
   const heroDescription = englishValue(car.heroDescription) || description;
-  const ogTitle = englishValue(car.seoTitle || car.metaTitle) || `${name} | Vehicle Export from China`;
+  const ogTitle = search?.title || englishValue(car.seoTitle || car.metaTitle) || `${name} | Vehicle Export from China`;
   const mediaMarkup = renderMedia(galleryImages, name, car);
   const videoMarkup = renderVideoSection(videos);
   const heroHighlightsMarkup = renderHeroHighlights(car);
